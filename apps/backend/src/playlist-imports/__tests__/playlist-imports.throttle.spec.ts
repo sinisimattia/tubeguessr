@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -14,7 +15,11 @@ import { PlaylistImportRecord } from '../playlist-import-record.entity';
 import { PlaylistImportsController } from '../playlist-imports.controller';
 import { PlaylistImportsService } from '../playlist-imports.service';
 import { PlaylistVideoRecord } from '../playlist-video-record.entity';
-import { catalogVideo, StubYouTubeCatalog } from './playlist-imports.test-world';
+import {
+  StubYouTubeCatalog,
+  catalogVideo,
+  configWith,
+} from './playlist-imports.test-world';
 
 /** Counts in memory as the library's contract says a store must (see D16). */
 class CountingStorage implements ThrottlerStorage {
@@ -69,6 +74,7 @@ describe('POST /playlist-imports throttling', () => {
         ...GLOBAL_PROVIDERS,
         { provide: AuditService, useValue: {} },
         PlaylistImportsService,
+        { provide: ConfigService, useValue: configWith() },
         { provide: DataSource, useValue: source },
         { provide: YOUTUBE_CATALOG, useValue: new StubYouTubeCatalog([catalogVideo('aaaaaaaaaaa')]) },
         {

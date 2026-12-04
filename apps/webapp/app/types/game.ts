@@ -82,6 +82,8 @@ export enum PlaylistImportFailure {
   PlaylistNotAccessible = 'playlistNotAccessible',
   /** YouTube could not be reached. */
   Unavailable = 'unavailable',
+  /** The whole deployment has imported as many playlists as it may today. */
+  DailyLimitReached = 'dailyLimitReached',
   /** This client has imported too many playlists for now. */
   RateLimited = 'rateLimited',
   /** The import read back is missing or has expired. */

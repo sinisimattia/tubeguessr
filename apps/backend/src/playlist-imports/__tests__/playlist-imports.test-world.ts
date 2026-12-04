@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import type { DataSource, ObjectLiteral, Repository } from 'typeorm';
 import type { PlaylistVideoJSON } from '@tubeguessr/core/playlists/types';
 import { FakeDataSource } from '../../common/testing';
@@ -47,8 +48,21 @@ export function asPlaylistVideo(video: YouTubeCatalogVideo): PlaylistVideoJSON {
   };
 }
 
-/** A fresh store, a stub catalog over it, and the real service. */
-export function makePlaylistImportsWorld(videos: YouTubeCatalogVideo[]): {
+/** A configuration holding only `values`, as the service reads it. */
+export function configWith(values: Record<string, string> = {}): ConfigService {
+  return { get: (key: string) => values[key] } as unknown as ConfigService;
+}
+
+/**
+ * A fresh store, a stub catalog over it, and the real service.
+ *
+ * @param videos - what the catalog answers every playlist with
+ * @param config - the environment the service reads (its daily limit), none by default
+ */
+export function makePlaylistImportsWorld(
+  videos: YouTubeCatalogVideo[],
+  config: Record<string, string> = {},
+): {
   source: FakeDataSource;
   catalog: StubYouTubeCatalog;
   service: PlaylistImportsService;
@@ -64,6 +78,7 @@ export function makePlaylistImportsWorld(videos: YouTubeCatalogVideo[]): {
     repo<PlaylistVideoRecord>(PlaylistVideoRecord),
     source as unknown as DataSource,
     catalog,
+    configWith(config),
   );
   return {
     source,

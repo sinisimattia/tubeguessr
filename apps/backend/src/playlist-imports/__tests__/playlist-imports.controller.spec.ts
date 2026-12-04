@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -11,7 +12,11 @@ import { PlaylistImportsController } from '../playlist-imports.controller';
 import { PlaylistImportRecord } from '../playlist-import-record.entity';
 import { PlaylistImportsService } from '../playlist-imports.service';
 import { PlaylistVideoRecord } from '../playlist-video-record.entity';
-import { catalogVideo, StubYouTubeCatalog } from './playlist-imports.test-world';
+import {
+  StubYouTubeCatalog,
+  catalogVideo,
+  configWith,
+} from './playlist-imports.test-world';
 
 const LINK = 'https://www.youtube.com/playlist?list=PLcontroller0001';
 
@@ -42,6 +47,7 @@ describe('PlaylistImportsController', () => {
         // and it does nothing unless `PlatformAdminGuard` marked the request.
         { provide: AuditService, useValue: {} },
         PlaylistImportsService,
+        { provide: ConfigService, useValue: configWith() },
         { provide: DataSource, useValue: source },
         { provide: YOUTUBE_CATALOG, useValue: catalog },
         {

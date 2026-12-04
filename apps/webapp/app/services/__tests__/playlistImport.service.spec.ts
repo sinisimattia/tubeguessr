@@ -3,6 +3,7 @@ import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
+  PlaylistImportDailyLimitReachedError,
   PlaylistNotFoundOrPrivateError,
 } from '@tubeguessr/core/playlists/errors';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
@@ -41,6 +42,18 @@ describe('PlaylistImportHttpService', () => {
 
     await expect(service.importPlaylist({ playlistLink: 'PLemptyplaylist1' }))
       .rejects.toThrow(PlaylistHasNoPlayableVideosError);
+  });
+
+  it('maps a 503 coded PLAYLIST_IMPORT_DAILY_LIMIT_REACHED to PlaylistImportDailyLimitReachedError', async () => {
+    const client = (async () => Promise.reject(new ApiError(503, {
+      error: 'Service Unavailable',
+      message: 'errors.test',
+      code: 'PLAYLIST_IMPORT_DAILY_LIMIT_REACHED',
+    }))) as unknown as ApiClient;
+    const service = new PlaylistImportHttpService(client);
+
+    await expect(service.importPlaylist({ playlistLink: 'PLanyplaylist' }))
+      .rejects.toThrow(PlaylistImportDailyLimitReachedError);
   });
 
   it('maps a 422 coded PLAYLIST_NOT_FOUND_OR_PRIVATE to PlaylistNotFoundOrPrivateError', async () => {

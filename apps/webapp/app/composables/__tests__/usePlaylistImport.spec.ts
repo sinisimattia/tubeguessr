@@ -92,6 +92,23 @@ describe('usePlaylistImport', () => {
     expect(failure.value).toBe(PlaylistImportFailure.NoPlayableVideos);
   });
 
+  it('reports the deployment\'s daily limit, told apart from this client\'s own throttle', async () => {
+    useAuthStore().adoptTransport(
+      async <T>(_request: ApiRequest): Promise<T> => Promise.reject(
+        new ApiError(503, {
+          error: 'Service Unavailable',
+          message: 'errors.test',
+          code: 'PLAYLIST_IMPORT_DAILY_LIMIT_REACHED',
+        }),
+      ),
+    );
+    const { importPlaylist, failure } = usePlaylistImport();
+
+    await importPlaylist('PLanyplaylist');
+
+    expect(failure.value).toBe(PlaylistImportFailure.DailyLimitReached);
+  });
+
   it('reports a private or nonexistent playlist, told apart from an empty one by its code', async () => {
     useAuthStore().adoptTransport(
       async <T>(_request: ApiRequest): Promise<T> => Promise.reject(

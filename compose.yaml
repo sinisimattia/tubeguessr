@@ -97,6 +97,10 @@ services:
       # network call. Setting it in apps/backend/.env has no effect, because this line
       # overrides that file even when it interpolates to empty.
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      # Ten imports an hour per address is production's default. The e2e suite imports twice
+      # per run against this stack, so it would lock a developer out after five runs; a dev
+      # stack uses the fixture catalog and spends no quota, so the limit buys nothing here.
+      THROTTLE_PLAYLIST_IMPORT_LIMIT: ${THROTTLE_PLAYLIST_IMPORT_LIMIT:-1000}
       # The key access credentials are signed with. Obviously-local and inline, exactly
       # as the postgres credentials above are and for the same reason: a dev stack that
       # needs a populated .env before it will start is a dev stack nobody runs. The

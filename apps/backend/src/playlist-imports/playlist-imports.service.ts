@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, LessThanOrEqual, Repository } from 'typeorm';
+import { DataSource, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { PlaylistImport, PlaylistVideo } from '@tubeguessr/core/playlists/entities';
 import {
   PlaylistHasNoPlayableVideosError,
+  PlaylistImportDailyLimitReachedError,
   PlaylistImportNotFoundError,
 } from '@tubeguessr/core/playlists/errors';
 import type { IPlaylistImportService } from '@tubeguessr/core/playlists/contracts';
@@ -23,6 +25,19 @@ export const PLAYLIST_IMPORT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  * import can outlive it by; an hour keeps that overshoot negligible.
  */
 export const PLAYLIST_IMPORT_PURGE_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * How many imports the whole deployment makes in 24 hours unless `PLAYLIST_IMPORT_DAILY_LIMIT`
+ * says otherwise.
+ *
+ * An import reads at most 500 videos, 50 per call: 10 `playlistItems.list` and 10
+ * `videos.list` calls at one quota unit each, so 20 units at worst. YouTube's default
+ * allowance is 10,000 units a day; 400 worst-case imports spend 8,000 of them and leave room
+ * for retries. Raise it with the environment variable once the project's quota is raised.
+ */
+export const DEFAULT_PLAYLIST_IMPORT_DAILY_LIMIT = 400;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,6 +67,8 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
 
   private purgeTimer: NodeJS.Timeout | undefined;
 
+  private readonly dailyLimit: number;
+
   public constructor(
     @InjectRepository(PlaylistImportRecord)
     private readonly imports: Repository<PlaylistImportRecord>,
@@ -59,7 +76,13 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
     private readonly videos: Repository<PlaylistVideoRecord>,
     private readonly dataSource: DataSource,
     @Inject(YOUTUBE_CATALOG) private readonly catalog: IYouTubeCatalog,
-  ) {}
+    config: ConfigService,
+  ) {
+    const configured = Number(config.get<string>('PLAYLIST_IMPORT_DAILY_LIMIT'));
+    this.dailyLimit = Number.isFinite(configured) && configured > 0
+      ? configured
+      : DEFAULT_PLAYLIST_IMPORT_DAILY_LIMIT;
+  }
 
   /**
    * Purges once now, then hourly. The start-up run is not awaited and its failure only
@@ -111,6 +134,9 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
    * @param input - the pasted link or bare playlist ID
    * @returns the stored import
    * @throws InvalidPlaylistLinkError when the link is not a YouTube playlist
+   * @throws PlaylistImportDailyLimitReachedError when the deployment has made its daily
+   * limit of imports (`PLAYLIST_IMPORT_DAILY_LIMIT`) in the last 24 hours, counted across
+   * every caller; YouTube is not called
    * @throws PlaylistHasNoPlayableVideosError when nothing playable remains
    * @throws PlaylistNotFoundOrPrivateError when YouTube has no readable playlist under that id (from the catalog)
    * @throws BadGatewayException when YouTube cannot be reached (from the catalog)
@@ -124,6 +150,14 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error('Purging expired playlist imports failed', error);
     }
+    // Counted from the stored rows, which the purge keeps for 30 days: the last 24 hours
+    // are always there. A rolling window rather than YouTube's own midnight-Pacific reset,
+    // which only makes it stricter. Two imports racing past the count can both go ahead;
+    // the limit leaves enough of the quota unspent for that.
+    const recent = await this.imports.count({
+      where: { createdAt: MoreThan(new Date(Date.now() - DAY_MS)) },
+    });
+    if (recent >= this.dailyLimit) throw new PlaylistImportDailyLimitReachedError(this.dailyLimit);
     const listed = await this.catalog.listPlaylistVideos(sourcePlaylistId);
 
     const seen = new Set<string>();

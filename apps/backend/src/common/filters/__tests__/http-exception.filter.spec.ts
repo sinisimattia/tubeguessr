@@ -19,7 +19,10 @@ import {
   InvitationNoLongerOpenError,
   InvitationNotFoundError,
 } from '@tubeguessr/core/organizations/errors';
-import { PlaylistNotFoundOrPrivateError } from '@tubeguessr/core/playlists/errors';
+import {
+  PlaylistImportDailyLimitReachedError,
+  PlaylistNotFoundOrPrivateError,
+} from '@tubeguessr/core/playlists/errors';
 import { DomainError, TooManyAttemptsError } from '@tubeguessr/core/shared/errors';
 import { InvalidCredentialsError } from '@tubeguessr/core/auth/errors';
 import {
@@ -258,6 +261,17 @@ describe('HttpExceptionFilter', () => {
       });
     });
 
+    it('maps the deployment\'s daily import limit to 503 with its own code', () => {
+      filter.catch(new PlaylistImportDailyLimitReachedError(400), host);
+
+      expect(statusMock).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+      expect(body()).toEqual({
+        error: 'Service Unavailable',
+        message: 't:errors.playlist_imports.daily_limit_reached',
+        code: 'PLAYLIST_IMPORT_DAILY_LIMIT_REACHED',
+      });
+    });
+
     it('maps a private or nonexistent playlist to 422 with its own code', () => {
       filter.catch(new PlaylistNotFoundOrPrivateError('PLx'), host);
 
@@ -432,6 +446,7 @@ describe('HttpExceptionFilter', () => {
         'MFA_VERIFICATION_FAILED',
         'ORGANIZATION_NAME_REQUIRED',
         'ORGANIZATION_NOT_FOUND',
+        'PLAYLIST_IMPORT_DAILY_LIMIT_REACHED',
         'PLAYLIST_NOT_FOUND_OR_PRIVATE',
         'RECOVERY_CODE_ALREADY_CONSUMED',
         'SESSION_NOT_FOUND',

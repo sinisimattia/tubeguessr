@@ -122,6 +122,9 @@ services:
       # players). It reaches the container ONLY from the shell or the project root's .env;
       # apps/backend/.env does not, because this line overrides it.
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:?YOUTUBE_API_KEY is required}
+      # How many playlist imports the whole deployment makes in 24 hours. Empty means the
+      # default, sized to YouTube's default quota of 10,000 units a day. See .env.example.
+      PLAYLIST_IMPORT_DAILY_LIMIT: ${PLAYLIST_IMPORT_DAILY_LIMIT:-}
       # How many reverse proxies sit in front of this API (an integer), or a comma-separated
       # list of their addresses/subnets. Empty means none, and then the throttle sees the
       # proxy's address for every visitor. Reaches the container ONLY from the shell or the

@@ -30,7 +30,10 @@ import {
   OrganizationNameRequiredError,
   OrganizationNotFoundError,
 } from '@tubeguessr/core/organizations/errors';
-import { PlaylistNotFoundOrPrivateError } from '@tubeguessr/core/playlists/errors';
+import {
+  PlaylistImportDailyLimitReachedError,
+  PlaylistNotFoundOrPrivateError,
+} from '@tubeguessr/core/playlists/errors';
 import {
   MfaLabelRequiredError,
   MfaMethodAlreadyConfirmedError,
@@ -316,6 +319,10 @@ const DOMAIN_ERRORS: {
   // 422 with its own code, and not the 502 a YouTube outage gets: the request is
   // well-formed and YouTube is up, it is the playlist that cannot be read. The webapp
   // switches on this code to tell the host to make the playlist public or unlisted.
+  // 503, because the request is fine and nothing about it would change the answer: the
+  // deployment has spent its share of the day's YouTube quota. Its own code, so the webapp
+  // can say "later" rather than "the playlist is wrong".
+  { type: PlaylistImportDailyLimitReachedError, status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'errors.playlist_imports.daily_limit_reached', code: 'PLAYLIST_IMPORT_DAILY_LIMIT_REACHED' },
   { type: PlaylistNotFoundOrPrivateError, status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'errors.playlist_imports.not_found_or_private', code: 'PLAYLIST_NOT_FOUND_OR_PRIVATE' },
   // 429, with a message that names no bucket, no count and no subject: which
   // budget refused, or whether the account exists, is exactly what a guesser

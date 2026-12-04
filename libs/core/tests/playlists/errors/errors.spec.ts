@@ -2,7 +2,9 @@ import { DomainError } from '@tubeguessr/core/shared/errors';
 import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
+  PlaylistImportDailyLimitReachedError,
   PlaylistImportNotFoundError,
+  PlaylistNotFoundOrPrivateError,
 } from '@tubeguessr/core/playlists/errors';
 
 describe('playlists errors', () => {
@@ -11,6 +13,8 @@ describe('playlists errors', () => {
       new PlaylistImportNotFoundError('imp-1'),
       new InvalidPlaylistLinkError('nope'),
       new PlaylistHasNoPlayableVideosError('PL1'),
+      new PlaylistNotFoundOrPrivateError('PL1'),
+      new PlaylistImportDailyLimitReachedError(400),
     ];
     for (const error of errors) {
       expect(error).toBeInstanceOf(DomainError);
@@ -22,5 +26,6 @@ describe('playlists errors', () => {
     expect(new PlaylistImportNotFoundError('imp-1').message).toContain('imp-1');
     expect(new InvalidPlaylistLinkError('nope').message).toContain('nope');
     expect(new PlaylistHasNoPlayableVideosError('PL1').message).toContain('PL1');
+    expect(new PlaylistImportDailyLimitReachedError(400).message).toContain('400');
   });
 });

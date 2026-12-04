@@ -1,11 +1,15 @@
 import { Logger } from '@nestjs/common';
 import {
   InvalidPlaylistLinkError,
+  PlaylistImportDailyLimitReachedError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
 } from '@tubeguessr/core/playlists/errors';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
-import { PLAYLIST_IMPORT_PURGE_INTERVAL_MS } from '../playlist-imports.service';
+import {
+  DEFAULT_PLAYLIST_IMPORT_DAILY_LIMIT,
+  PLAYLIST_IMPORT_PURGE_INTERVAL_MS,
+} from '../playlist-imports.service';
 import { PlaylistImportRecord } from '../playlist-import-record.entity';
 import { PlaylistVideoRecord } from '../playlist-video-record.entity';
 import {
@@ -248,6 +252,53 @@ describe('PlaylistImportsService', () => {
       await expect(service.importPlaylist({ playlistLink: 'https://example.com/?list=nope' }))
         .rejects.toBeInstanceOf(InvalidPlaylistLinkError);
       expect(purge).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the daily limit', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it('refuses once the deployment has imported its limit in 24 hours, without calling YouTube', async () => {
+      const { service, catalog, source } = makePlaylistImportsWorld(
+        [catalogVideo('aaaaaaaaaaa')],
+        { PLAYLIST_IMPORT_DAILY_LIMIT: '2' },
+      );
+      await service.importPlaylist({ playlistLink: LINK });
+      await service.importPlaylist({ playlistLink: LINK });
+
+      await expect(service.importPlaylist({ playlistLink: LINK }))
+        .rejects.toBeInstanceOf(PlaylistImportDailyLimitReachedError);
+      expect(catalog.requested).toHaveLength(2);
+      expect(source.all(PlaylistImportRecord)).toHaveLength(2);
+    });
+
+    it('counts only the last 24 hours', async () => {
+      const { service, source } = makePlaylistImportsWorld(
+        [catalogVideo('aaaaaaaaaaa')],
+        { PLAYLIST_IMPORT_DAILY_LIMIT: '1' },
+      );
+      await service.importPlaylist({ playlistLink: LINK });
+      const [row] = source.all(PlaylistImportRecord);
+      row.createdAt = new Date(Date.now() - DAY_MS - 1000);
+
+      await expect(service.importPlaylist({ playlistLink: LINK })).resolves.toBeDefined();
+    });
+
+    it('defaults to a limit a worst-case import cannot push past YouTube\'s default daily quota', () => {
+      // 500 videos at most, 50 per page: 10 `playlistItems.list` and 10 `videos.list` calls,
+      // one unit each, against a default quota of 10,000 units a day.
+      const worstCaseUnitsPerImport = 20;
+      expect(DEFAULT_PLAYLIST_IMPORT_DAILY_LIMIT * worstCaseUnitsPerImport)
+        .toBeLessThanOrEqual(10_000);
+    });
+
+    it('ignores a limit that is not a positive number', async () => {
+      const { service } = makePlaylistImportsWorld(
+        [catalogVideo('aaaaaaaaaaa')],
+        { PLAYLIST_IMPORT_DAILY_LIMIT: 'zero' },
+      );
+
+      await expect(service.importPlaylist({ playlistLink: LINK })).resolves.toBeDefined();
     });
   });
 });
