@@ -7,6 +7,7 @@ import { MembershipRecord } from '../organizations/membership-record.entity';
 import { OrganizationRecord } from '../organizations/organization-record.entity';
 import { UserRecord } from '../users/user-record.entity';
 import { AuditEntryRecord } from './audit-entry-record.entity';
+import { AuditRetention } from './audit-retention';
 import { AuditController } from './audit.controller';
 import { AuditService } from './audit.service';
 import { OrganizationAuditController } from './organization-audit.controller';
@@ -69,7 +70,7 @@ import { OrganizationAuditController } from './organization-audit.controller';
     AuthorizationModule,
   ],
   controllers: [AuditController, OrganizationAuditController],
-  providers: [AuditService, PlatformAdminGuard, AuditPrivilegeCheck],
+  providers: [AuditService, PlatformAdminGuard, AuditPrivilegeCheck, AuditRetention],
   exports: [AuditService],
 })
 export class AuditModule {}

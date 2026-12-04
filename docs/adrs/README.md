@@ -39,6 +39,7 @@ tubeguessr, along with their context and consequences.
 | [0013](0013-the-frameworks-own-answer-first.md) | The Framework's Own Answer, First | Accepted |
 | [0014](0014-rounds-show-thumbnails-not-the-youtube-player.md) | Rounds Show Official Thumbnails, Never the YouTube Player | Accepted |
 | [0015](0015-rooms-run-on-a-colyseus-game-server.md) | Rooms Run on a Colyseus Game Server | Accepted |
+| [0016](0016-audit-entries-are-kept-for-90-days.md) | Audit Entries Are Kept for 90 Days | Accepted (amends 0009) |
 
 ADRs 0001–0013 are Forge template defaults — inherited from the template, not decisions
 this project made for itself. Supersede any of them with a new, higher-numbered ADR if
