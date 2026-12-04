@@ -117,7 +117,7 @@ describe('GameRoom rounds', () => {
     players[0].client.send('start');
     for (const player of players) {
       await waitForMessage(player.received, RoundServerMessage.RoundStart);
-      player.client.send('thumbnail:loaded');
+      player.client.send('thumbnail:loaded', { roundIndex: 1 });
     }
     for (const player of players) {
       await waitForMessage(player.received, RoundServerMessage.RoundTimer);
@@ -136,8 +136,8 @@ describe('GameRoom rounds', () => {
     expect(room.state.phase).toBe(RoomPhase.Round);
     expect(room.state.roundEndsAt).toBe(0);
 
-    host.client.send('thumbnail:loaded');
-    guest.client.send('thumbnail:loaded');
+    host.client.send('thumbnail:loaded', { roundIndex: 1 });
+    guest.client.send('thumbnail:loaded', { roundIndex: 1 });
     const [timer] = await waitForMessage(guest.received, RoundServerMessage.RoundTimer);
     expect((timer as { roundEndsAt: number }).roundEndsAt).toBe(room.state.roundEndsAt);
     expect(room.state.roundEndsAt).toBeGreaterThan(Date.now());
@@ -208,8 +208,8 @@ describe('GameRoom rounds', () => {
     host.client.send('next');
     const roundStarts = await waitForMessage(guest.received, RoundServerMessage.RoundStart, 2);
     expect(roundStarts[1]).toEqual({ roundIndex: 2, thumbnailUrl: SECOND.thumbnailUrl });
-    host.client.send('thumbnail:loaded');
-    guest.client.send('thumbnail:loaded');
+    host.client.send('thumbnail:loaded', { roundIndex: 2 });
+    guest.client.send('thumbnail:loaded', { roundIndex: 2 });
     await waitForMessage(guest.received, RoundServerMessage.RoundTimer, 2);
     host.client.send('guess', { videoId: DECOY.videoId });
     guest.client.send('guess', { videoId: SECOND.videoId });
@@ -327,24 +327,65 @@ describe('GameRoom rounds', () => {
     }
   });
 
-  it('runs its timers on the room clock, and none fires once the room is disposed', async () => {
-    const room = await createRoom();
-    const host = await join(room, 'Host');
-    host.client.send('start');
-    await waitForMessage(host.received, RoundServerMessage.RoundStart);
-    // The thumbnail wait is pending on the room's own clock, not on a raw setTimeout.
-    expect(room.clock.delayed.filter((delayed) => delayed.active)).not.toHaveLength(0);
+  function activeTimers(room: Room<GameRoomState>): number {
+    return room.clock.delayed.filter((delayed) => delayed.active).length;
+  }
+
+  /** Disposes the room, then drives its clock ten minutes on: nothing may fire or be sent. */
+  async function expectNothingAfterDispose(room: Room<GameRoomState>): Promise<void> {
     const broadcast = jest.spyOn(room, 'broadcast');
+    const phase = room.state.phase;
+    const roundEndsAt = room.state.roundEndsAt;
 
     await room.disconnect();
 
-    expect(room.clock.delayed.filter((delayed) => delayed.active)).toHaveLength(0);
+    expect(activeTimers(room)).toBe(0);
     const later = Date.now() + 10 * 60_000;
     // The clock reads the time through `now`; pretend ten minutes passed, then tick it.
     (room.clock as unknown as { now: () => number }).now = () => later;
     room.clock.tick();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(broadcast).not.toHaveBeenCalled();
-    expect(room.state.roundEndsAt).toBe(0);
+    expect(room.state.phase).toBe(phase);
+    expect(room.state.roundEndsAt).toBe(roundEndsAt);
+  }
+
+  it('fires nothing after disposal during the thumbnail wait', async () => {
+    const room = await createRoom();
+    const host = await join(room, 'Host');
+    host.client.send('start');
+    await waitForMessage(host.received, RoundServerMessage.RoundStart);
+    // The thumbnail wait is pending on the room's own clock, not on a raw setTimeout.
+    expect(activeTimers(room)).toBeGreaterThan(0);
+
+    await expectNothingAfterDispose(room);
+  });
+
+  it('fires nothing after disposal while the round timer runs', async () => {
+    const room = await createRoom();
+    const host = await join(room, 'Host');
+    await startAndLoad(room, [host]);
+    expect(room.state.roundEndsAt).toBeGreaterThan(0);
+    expect(activeTimers(room)).toBeGreaterThan(0);
+
+    await expectNothingAfterDispose(room);
+  });
+
+  it('fires nothing after disposal while a countdown-shortened timer runs', async () => {
+    const room = await createRoom({
+      roundTimerSeconds: 60,
+      firstLockInCountdownEnabled: true,
+      firstLockInCountdownSeconds: 5,
+    });
+    const host = await join(room, 'Host');
+    const guest = await join(room, 'Guest');
+    await startAndLoad(room, [host, guest]);
+    const fullDeadline = room.state.roundEndsAt;
+    host.client.send('guess', { videoId: ANSWER.videoId });
+    await waitForMessage(guest.received, RoundServerMessage.RoundTimer, 2);
+    expect(room.state.roundEndsAt).toBeLessThan(fullDeadline);
+    expect(activeTimers(room)).toBeGreaterThan(0);
+
+    await expectNothingAfterDispose(room);
   });
 });

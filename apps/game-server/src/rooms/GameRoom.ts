@@ -78,8 +78,8 @@ export class GameRoom extends Room<GameRoomState> {
     }
     await this.setPrivate(true);
     this.onMessage(GameRoomMessage.Start, (client) => this.handleStart(client));
-    this.onMessage(GameRoomMessage.ThumbnailLoaded, (client) => {
-      this.roundController.handleThumbnailLoaded(client.sessionId);
+    this.onMessage(GameRoomMessage.ThumbnailLoaded, (client, message: unknown) => {
+      this.roundController.handleThumbnailLoaded(client.sessionId, message);
     });
     this.onMessage(GameRoomMessage.Guess, (client, message: unknown) => {
       this.roundController.handleGuess(client.sessionId, message);
@@ -129,6 +129,18 @@ export class GameRoom extends Room<GameRoomState> {
       );
     }
     this.roundController.handlePlayerLeft(client.sessionId);
+  }
+
+  /**
+   * Stops the rounds before the room drops its players, so a server-side teardown never
+   * reads as "everyone else left" and ends or starts a round on the way out.
+   *
+   * @param closeCode - the WebSocket close code sent to the clients
+   * @returns what Colyseus's own `disconnect` returns
+   */
+  public override disconnect(closeCode?: number): Promise<unknown> {
+    this.roundController?.stop();
+    return super.disconnect(closeCode);
   }
 
   /**

@@ -78,11 +78,16 @@ function addPlayer(state: GameRoomState, sessionId: string, connectedAt: number)
   state.players.set(sessionId, player);
 }
 
+/** A player acks the current round's thumbnail, as a client does. */
+function ack(harness: Harness, sessionId: string): void {
+  harness.controller.handleThumbnailLoaded(sessionId, { roundIndex: harness.state.roundIndex });
+}
+
 /** Starts the game and has every player ack the thumbnail, so the round timer is running. */
 function startWithTimer(harness: Harness): number {
   harness.controller.start();
   for (const sessionId of harness.state.players.keys()) {
-    harness.controller.handleThumbnailLoaded(sessionId);
+    ack(harness, sessionId);
   }
   return harness.clock.now();
 }
@@ -124,10 +129,10 @@ describe('RoundController', () => {
       harness.controller.start();
       harness.clock.advance(2_000);
 
-      harness.controller.handleThumbnailLoaded('alice');
+      ack(harness, 'alice');
       expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
 
-      harness.controller.handleThumbnailLoaded('bob');
+      ack(harness, 'bob');
       const roundEndsAt = harness.clock.now() + ROUND_TIMER_MS;
       expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([{ roundEndsAt }]);
       expect(harness.state.roundEndsAt).toBe(roundEndsAt);
@@ -137,7 +142,7 @@ describe('RoundController', () => {
       const harness = makeHarness();
       const startedAt = harness.clock.now();
       harness.controller.start();
-      harness.controller.handleThumbnailLoaded('alice');
+      ack(harness, 'alice');
 
       harness.clock.advance(14_999);
       expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
@@ -151,20 +156,55 @@ describe('RoundController', () => {
     it('does not start the timer twice when the last ack arrives after the cap', () => {
       const harness = makeHarness();
       harness.controller.start();
-      harness.controller.handleThumbnailLoaded('alice');
+      ack(harness, 'alice');
       harness.clock.advance(15_000);
 
-      harness.controller.handleThumbnailLoaded('bob');
+      ack(harness, 'bob');
 
       expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toHaveLength(1);
+    });
+
+    it('ignores a late ack for the previous round during the next round\'s wait', () => {
+      const harness = makeHarness();
+      harness.controller.start();
+      ack(harness, 'alice');
+      harness.clock.advance(15_000);
+      harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
+      harness.controller.handleGuess('bob', { videoId: 'video-1', channelId: '' });
+      harness.controller.handleNext();
+      expect(harness.state.roundIndex).toBe(2);
+      harness.messenger.clear();
+
+      // Bob's round-1 image finally loads, after round 2 has begun.
+      harness.controller.handleThumbnailLoaded('bob', { roundIndex: 1 });
+      ack(harness, 'alice');
+
+      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      ack(harness, 'bob');
+      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toHaveLength(1);
+    });
+
+    it.each([
+      ['nothing', undefined],
+      ['null', null],
+      ['a bare number', 1],
+      ['a string round', { roundIndex: '1' }],
+      ['an array', [1]],
+    ])('ignores an ack carrying %s', (_label, payload) => {
+      const harness = makeHarness({}, ['alice']);
+      harness.controller.start();
+
+      expect(() => harness.controller.handleThumbnailLoaded('alice', payload)).not.toThrow();
+
+      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
     });
 
     it('ignores acks from someone who is not a player', () => {
       const harness = makeHarness();
       harness.controller.start();
 
-      harness.controller.handleThumbnailLoaded('alice');
-      harness.controller.handleThumbnailLoaded('stranger');
+      ack(harness, 'alice');
+      ack(harness, 'stranger');
 
       expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
     });
@@ -377,6 +417,21 @@ describe('RoundController', () => {
       expect(harness.state.phase).toBe(RoomPhase.Reveal);
     });
 
+    it('goes straight to the reveal when the first lock-in is also the last one needed', () => {
+      const harness = makeHarness(
+        { firstLockInCountdownEnabled: true, firstLockInCountdownSeconds: 15 },
+        ['alice'],
+      );
+      startWithTimer(harness);
+      harness.messenger.clear();
+
+      harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
+
+      expect(harness.messenger.messages.map((message) => message.type)).toEqual([
+        RoundServerMessage.RoundReveal,
+      ]);
+    });
+
     it('leaves the deadline alone when the countdown is off', () => {
       const harness = makeHarness({ firstLockInCountdownEnabled: false });
       const timerStartedAt = startWithTimer(harness);
@@ -398,7 +453,7 @@ describe('RoundController', () => {
       // Four seconds of loading must not count against anyone.
       harness.clock.advance(4_000);
       for (const sessionId of ['alice', 'bob', 'carol']) {
-        harness.controller.handleThumbnailLoaded(sessionId);
+        ack(harness, sessionId);
       }
       harness.clock.advance(3_000);
       harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
@@ -457,7 +512,7 @@ describe('RoundController', () => {
         thumbnailUrl: VIDEOS[1].thumbnailUrl,
       });
       for (const sessionId of ['alice', 'bob']) {
-        harness.controller.handleThumbnailLoaded(sessionId);
+        ack(harness, sessionId);
       }
       harness.controller.handleGuess('alice', { videoId: 'video-2', channelId: '' });
       harness.controller.handleGuess('bob', { videoId: 'video-2', channelId: '' });
@@ -525,7 +580,7 @@ describe('RoundController', () => {
       harness.controller.handleGuess('carol', { videoId: 'video-3', channelId: '' });
       harness.controller.handleNext();
       for (const sessionId of ['alice', 'bob', 'carol']) {
-        harness.controller.handleThumbnailLoaded(sessionId);
+        ack(harness, sessionId);
       }
       harness.controller.handleGuess('alice', { videoId: 'video-3', channelId: '' });
       harness.controller.handleGuess('bob', { videoId: 'video-2', channelId: '' });
@@ -550,6 +605,29 @@ describe('RoundController', () => {
     });
   });
 
+  describe('stopping', () => {
+    it('clears its timers and ignores everything once stopped', () => {
+      const harness = makeHarness(
+        { firstLockInCountdownEnabled: true, firstLockInCountdownSeconds: 5 },
+        ['alice', 'bob'],
+      );
+      startWithTimer(harness);
+      harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
+      harness.messenger.clear();
+
+      harness.controller.stop();
+      harness.state.players.delete('bob');
+      harness.controller.handlePlayerLeft('bob');
+      harness.controller.handleGuess('bob', { videoId: 'video-1', channelId: '' });
+      harness.controller.handleNext();
+      harness.clock.advance(10 * 60_000);
+
+      expect(harness.clock.pendingCount).toBe(0);
+      expect(harness.messenger.messages).toEqual([]);
+      expect(harness.state.phase).toBe(RoomPhase.Round);
+    });
+  });
+
   describe('players coming and going', () => {
     it('stops waiting on a player who leaves before locking in', () => {
       const harness = makeHarness();
@@ -566,7 +644,7 @@ describe('RoundController', () => {
     it('stops waiting on a player who leaves before loading the thumbnail', () => {
       const harness = makeHarness();
       harness.controller.start();
-      harness.controller.handleThumbnailLoaded('alice');
+      ack(harness, 'alice');
 
       harness.state.players.delete('bob');
       harness.controller.handlePlayerLeft('bob');

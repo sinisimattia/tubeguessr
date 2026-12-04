@@ -52,6 +52,7 @@ export class RoundController {
   private roundEndsAt = 0;
   private thumbnailWait: IRoundTimer | null = null;
   private roundTimer: IRoundTimer | null = null;
+  private stopped = false;
 
   /**
    * Picks the game's videos up front, one per round, without repeats.
@@ -78,16 +79,42 @@ export class RoundController {
 
   /** Begins the first round. The room calls it once, when the host starts the game. */
   public start(): void {
+    if (this.stopped) {
+      return;
+    }
     this.startRound(1);
+  }
+
+  /**
+   * Stops the game for good: clears its timers, and from then on ignores every call, so
+   * players dropped while the room is torn down neither end a round nor start a timer.
+   */
+  public stop(): void {
+    this.stopped = true;
+    this.thumbnailWait?.clear();
+    this.thumbnailWait = null;
+    this.roundTimer?.clear();
+    this.roundTimer = null;
   }
 
   /**
    * Counts a player's thumbnail as loaded; the timer starts once everyone's has.
    *
+   * The ack names its round. One for an earlier round (an image that finished loading
+   * after the game moved on) or one without a round is ignored: counting it would start
+   * this round's timer before the player has this round's thumbnail.
+   *
    * @param sessionId - the player who acknowledged
+   * @param raw - what the client sent, untrusted: `{ roundIndex }` is expected
    */
-  public handleThumbnailLoaded(sessionId: string): void {
-    if (this.state.phase !== RoomPhase.Round || this.timerStartedAt !== null) {
+  public handleThumbnailLoaded(sessionId: string, raw: unknown): void {
+    if (this.stopped || this.state.phase !== RoomPhase.Round || this.timerStartedAt !== null) {
+      return;
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      return;
+    }
+    if ((raw as Record<string, unknown>).roundIndex !== this.state.roundIndex) {
       return;
     }
     if (!this.state.players.has(sessionId)) {
@@ -109,7 +136,7 @@ export class RoundController {
    * @param raw - what the client sent, untrusted
    */
   public handleGuess(sessionId: string, raw: unknown): void {
-    if (!this.isAcceptingGuesses() || !this.state.players.has(sessionId)) {
+    if (this.stopped || !this.isAcceptingGuesses() || !this.state.players.has(sessionId)) {
       return;
     }
     if (this.guessesBySessionId.has(sessionId)) {
@@ -133,18 +160,20 @@ export class RoundController {
     if (player !== undefined) {
       player.hasLockedIn = true;
     }
-    if (isFirstLockIn && this.settings.firstLockInCountdownEnabled) {
-      this.applyCountdown(now);
-    }
     if (this.settings.guessVisibility === GuessVisibility.Live) {
       this.announceLiveLockIn(sessionId, guess);
     }
-    this.endRoundIfEveryoneLockedIn();
+    if (this.endRoundIfEveryoneLockedIn()) {
+      return;
+    }
+    if (isFirstLockIn && this.settings.firstLockInCountdownEnabled) {
+      this.applyCountdown(now);
+    }
   }
 
   /** Moves on from a reveal: the next round, or the final standings after the last. */
   public handleNext(): void {
-    if (this.state.phase !== RoomPhase.Reveal) {
+    if (this.stopped || this.state.phase !== RoomPhase.Reveal) {
       return;
     }
     if (this.state.roundIndex < this.roundVideoIds.length) {
@@ -161,7 +190,7 @@ export class RoundController {
    * @param sessionId - the player who joined; already in the state
    */
   public handlePlayerJoined(sessionId: string): void {
-    if (this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
+    if (this.stopped || this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
       return;
     }
     this.messenger.send(sessionId, RoundServerMessage.RoundStart, this.roundStartPayload());
@@ -180,7 +209,7 @@ export class RoundController {
   public handlePlayerLeft(sessionId: string): void {
     this.loadedSessionIds.delete(sessionId);
     this.guessesBySessionId.delete(sessionId);
-    if (this.state.phase !== RoomPhase.Round) {
+    if (this.stopped || this.state.phase !== RoomPhase.Round) {
       return;
     }
     if (this.timerStartedAt === null) {
@@ -326,16 +355,18 @@ export class RoundController {
     }
   }
 
-  private endRoundIfEveryoneLockedIn(): void {
+  /** @returns whether the round ended */
+  private endRoundIfEveryoneLockedIn(): boolean {
     if (this.state.players.size === 0) {
-      return;
+      return false;
     }
     for (const sessionId of this.state.players.keys()) {
       if (!this.guessesBySessionId.has(sessionId)) {
-        return;
+        return false;
       }
     }
     this.endRound();
+    return true;
   }
 
   private endRound(): void {
