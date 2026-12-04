@@ -17,8 +17,12 @@ import { PlaylistVideoRecord } from './playlist-video-record.entity';
 /** How long an import stays readable: 30 days, in milliseconds. */
 export const PLAYLIST_IMPORT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** How often the background purge runs: once a day. */
-export const PLAYLIST_IMPORT_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * How often the background purge runs: hourly. The retention limit is 30 days and
+ * {@link PLAYLIST_IMPORT_TTL_MS} is exactly that, so the purge interval is the most any
+ * import can outlive it by; an hour keeps that overshoot negligible.
+ */
+export const PLAYLIST_IMPORT_PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,9 +38,10 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * {@link PlaylistImportsService.purgeExpired} exists to satisfy YouTube's rule
  * that API data must not be stored for more than 30 days (RFC-0001, docs/rfcs/0001-tubeguessr-game-design.md).
  * Reading an expired import as not found is not enough: the titles, channel
- * names and thumbnail URLs would stay in Postgres. The purge runs at the start
- * of every `importPlaylist` (the write-path sweep this backend uses elsewhere,
- * e.g. `MfaChallengeService`) and on a daily timer, so a deployment that
+ * names and thumbnail URLs would stay in Postgres. The purge runs once at start-up (a
+ * deployment restarted less often than the interval would otherwise carry expired rows),
+ * at the start of every `importPlaylist` (the write-path sweep this backend uses elsewhere,
+ * e.g. `MfaChallengeService`) and on an hourly timer, so a deployment that
  * stops importing still deletes. No scheduling dependency: a plain `setInterval`,
  * unreferenced so it never keeps the process alive.
  */
@@ -56,17 +61,22 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
     @Inject(YOUTUBE_CATALOG) private readonly catalog: IYouTubeCatalog,
   ) {}
 
-  /** Starts the daily purge. */
+  /**
+   * Purges once now, then hourly. The start-up run is not awaited and its failure only
+   * logs: a database that is briefly unavailable must not stop the application booting.
+   */
   public onModuleInit(): void {
-    this.purgeTimer = setInterval(() => {
+    const purge = (): void => {
       this.purgeExpired().catch((error: unknown) => {
         this.logger.error('Purging expired playlist imports failed', error);
       });
-    }, PLAYLIST_IMPORT_PURGE_INTERVAL_MS);
+    };
+    purge();
+    this.purgeTimer = setInterval(purge, PLAYLIST_IMPORT_PURGE_INTERVAL_MS);
     this.purgeTimer.unref();
   }
 
-  /** Stops the daily purge. */
+  /** Stops the background purge. */
   public onModuleDestroy(): void {
     if (this.purgeTimer !== undefined) clearInterval(this.purgeTimer);
   }

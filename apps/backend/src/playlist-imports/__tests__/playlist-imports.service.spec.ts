@@ -1,9 +1,11 @@
+import { Logger } from '@nestjs/common';
 import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
 } from '@tubeguessr/core/playlists/errors';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
+import { PLAYLIST_IMPORT_PURGE_INTERVAL_MS } from '../playlist-imports.service';
 import { PlaylistImportRecord } from '../playlist-import-record.entity';
 import { PlaylistVideoRecord } from '../playlist-video-record.entity';
 import {
@@ -128,6 +130,64 @@ describe('PlaylistImportsService', () => {
 
       await expect(service.getImport('no-such-import' as PlaylistImportId))
         .rejects.toBeInstanceOf(PlaylistImportNotFoundError);
+    });
+  });
+
+  describe('background purge', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('runs hourly, well inside the margin the 30-day limit leaves', () => {
+      expect(PLAYLIST_IMPORT_PURGE_INTERVAL_MS).toBe(60 * 60 * 1000);
+    });
+
+    it('purges once at start-up, not a full interval after boot', () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      const purge = jest.spyOn(service, 'purgeExpired').mockResolvedValue(0);
+
+      service.onModuleInit();
+
+      expect(purge).toHaveBeenCalledTimes(1);
+      service.onModuleDestroy();
+    });
+
+    it('purges again on every interval', () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      const purge = jest.spyOn(service, 'purgeExpired').mockResolvedValue(0);
+
+      service.onModuleInit();
+      jest.advanceTimersByTime(PLAYLIST_IMPORT_PURGE_INTERVAL_MS - 1);
+      expect(purge).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(1);
+      expect(purge).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(PLAYLIST_IMPORT_PURGE_INTERVAL_MS * 2);
+      expect(purge).toHaveBeenCalledTimes(4);
+      service.onModuleDestroy();
+    });
+
+    it('does not stop the application from starting when the start-up purge fails', async () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      jest.spyOn(service, 'purgeExpired').mockRejectedValue(new Error('database unavailable'));
+      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      expect(() => service.onModuleInit()).not.toThrow();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(logged).toHaveBeenCalled();
+      service.onModuleDestroy();
+      logged.mockRestore();
+    });
+
+    it('stops purging once destroyed', () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      const purge = jest.spyOn(service, 'purgeExpired').mockResolvedValue(0);
+      service.onModuleInit();
+      service.onModuleDestroy();
+
+      jest.advanceTimersByTime(PLAYLIST_IMPORT_PURGE_INTERVAL_MS * 3);
+
+      expect(purge).toHaveBeenCalledTimes(1);
     });
   });
 
