@@ -1,7 +1,9 @@
 import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import { parseTrustProxy } from './common/config/trust-proxy';
 
 /**
  * Everything the running application is configured with that is not a module.
@@ -58,6 +60,14 @@ export function configureApp(app: INestApplication): void {
   // the server stores a hash of it and a forged one matches no row. A second
   // secret here would be one more thing to rotate for no property gained.
   app.use(cookieParser());
+
+  // `TRUST_PROXY` is how the per-address throttle sees the visitor rather than the reverse
+  // proxy in front of this API: without it every visitor shares one bucket. Off unless set,
+  // never `true` (`parseTrustProxy`), and a value it cannot read stops the boot.
+  const trustProxy = parseTrustProxy(config.get<string>('TRUST_PROXY'));
+  if (trustProxy !== false) {
+    (app as NestExpressApplication).set('trust proxy', trustProxy);
+  }
 
   // `credentials: true` is what allows the browser to send the renewal cookie at
   // all on a cross-origin request, which the webapp's own origin is. Without it
