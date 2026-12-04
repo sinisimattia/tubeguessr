@@ -1,14 +1,28 @@
 import { Client, MatchMakeError, ServerError } from 'colyseus.js';
+import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import type { GameSettings } from '@tubeguessr/core/games/types';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { toGameRefusalReason } from '~/utils/gameRefusalReason';
-import type { GameRoom } from '~/types';
-import { GameRefusalReason } from '~/types';
+import type {
+  GameFinishedMessage,
+  GameRoom,
+  GameRoomListener,
+  GameRoomSnapshot,
+  GuessLockedMessage,
+  GuessPick,
+  GuessRejectedMessage,
+  RoomPlayer,
+  RoomSettings,
+  RoundRevealMessage,
+  RoundStartMessage,
+  RoundTimerMessage,
+} from '~/types';
+import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
 import { GameServerRefusal } from './GameServerRefusal';
 
 /**
- * The game server's transport: the one place a room's name is spelled and the one place
- * `colyseus.js` is touched.
+ * The game server's transport: the one place a room's name and its messages are spelled, and
+ * the one place `colyseus.js` is touched.
  *
  * **Deliberately not re-exported from `./index.ts`.** The barrel is imported by every
  * composable in the application, and this module drags the Colyseus client (and its
@@ -78,4 +92,134 @@ export async function joinGame(
   } catch (error) {
     throw refusalOf(error);
   }
+}
+
+/** One player as the decoded schema holds them. Fields may be missing before the first sync. */
+interface DecodedPlayer {
+  nickname?: string;
+  score?: number;
+  hasLockedIn?: boolean;
+  connectedAt?: number;
+}
+
+/**
+ * The decoded `GameRoomState`, as far as this module reads it.
+ *
+ * The client decodes the schema by reflection and has no class for it, so the shape is
+ * written down here; everything is optional because a field is absent until it is synced.
+ */
+interface DecodedRoomState {
+  phase?: RoomPhase;
+  hostSessionId?: string;
+  roundIndex?: number;
+  roundEndsAt?: number;
+  importId?: string;
+  settings?: Partial<RoomSettings>;
+  players?: { forEach: (visit: (player: DecodedPlayer, sessionId: string) => void) => void };
+}
+
+/**
+ * Reads the live schema into plain data, so nothing reactive downstream holds a reference
+ * into the decoder's objects (which it mutates in place on every patch).
+ */
+function snapshotOf(state: DecodedRoomState): GameRoomSnapshot {
+  const players: RoomPlayer[] = [];
+  state.players?.forEach((player, sessionId) => {
+    players.push({
+      sessionId,
+      nickname: player.nickname ?? '',
+      score: player.score ?? 0,
+      hasLockedIn: player.hasLockedIn ?? false,
+      connectedAt: player.connectedAt ?? 0,
+    });
+  });
+  players.sort((first, second) => first.connectedAt - second.connectedAt);
+  const settings = state.settings ?? {};
+  return {
+    phase: state.phase ?? RoomPhase.Lobby,
+    hostSessionId: state.hostSessionId ?? '',
+    roundIndex: state.roundIndex ?? 0,
+    roundEndsAt: state.roundEndsAt ?? 0,
+    importId: state.importId ? (state.importId as PlaylistImportId) : null,
+    settings: {
+      mode: settings.mode ?? GameMode.Regular,
+      roundCount: settings.roundCount ?? 0,
+      roundTimerSeconds: settings.roundTimerSeconds ?? 0,
+      guessVisibility: settings.guessVisibility ?? GuessVisibility.EndOfRound,
+    },
+    players,
+  };
+}
+
+/**
+ * Listens to everything a room says, for as long as the connection lasts.
+ *
+ * **Call it in the same tick the room is joined.** A player joining mid-round is sent
+ * `round:start` straight away, and a message with no handler registered yet is dropped.
+ * The handlers go when the connection does; there is nothing to unregister.
+ *
+ * @param room - the joined room
+ * @param listener - what to tell
+ */
+export function listenToRoom(room: GameRoom, listener: GameRoomListener): void {
+  room.onMessage(GameServerMessage.RoundStart, (message: RoundStartMessage) => {
+    listener.roundStart(message);
+  });
+  room.onMessage(GameServerMessage.RoundTimer, (message: RoundTimerMessage) => {
+    listener.roundTimer(message);
+  });
+  room.onMessage(GameServerMessage.GuessLocked, (message: GuessLockedMessage) => {
+    listener.guessLocked(message);
+  });
+  room.onMessage(GameServerMessage.GuessRejected, (message: GuessRejectedMessage) => {
+    listener.guessRejected(message);
+  });
+  room.onMessage(GameServerMessage.RoundReveal, (message: RoundRevealMessage) => {
+    listener.roundReveal(message);
+  });
+  room.onMessage(GameServerMessage.GameFinished, (message: GameFinishedMessage) => {
+    listener.gameFinished(message);
+  });
+  room.onStateChange((state: DecodedRoomState) => listener.snapshot(snapshotOf(state)));
+  room.onLeave(() => listener.left());
+}
+
+/**
+ * The host asks to begin the first round. The room ignores it from anyone else.
+ *
+ * @param room - the joined room
+ */
+export function startGame(room: GameRoom): void {
+  room.send(GameClientMessage.Start);
+}
+
+/**
+ * Tells the room this client has drawn a round's thumbnail.
+ *
+ * @param room - the joined room
+ * @param roundIndex - the round whose thumbnail was drawn, as `round:start` named it
+ */
+export function acknowledgeThumbnail(room: GameRoom, roundIndex: number): void {
+  room.send(GameClientMessage.ThumbnailLoaded, { roundIndex });
+}
+
+/**
+ * Locks in a guess.
+ *
+ * Only the two fields the protocol names are sent, whatever else the pick carries.
+ *
+ * @param room - the joined room
+ * @param pick - the video and its channel, or the channel alone
+ */
+export function sendGuess(room: GameRoom, pick: GuessPick): void {
+  room.send(GameClientMessage.Guess, { videoId: pick.videoId, channelId: pick.channelId });
+}
+
+/**
+ * The host asks to move on from a reveal. The room ignores it from anyone else.
+ *
+ * @param room - the joined room
+ */
+export function requestNextRound(room: GameRoom): void {
+  room.send(GameClientMessage.Next);
 }

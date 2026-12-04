@@ -180,8 +180,9 @@ app/components/**/*.vue · app/pages/**/*.vue   ← call composables only
   Re-point these hex values and the whole library follows; that indirection is the reason
   the palette is named rather than literal.
 - **Spacing, radius and fonts keep Tailwind's defaults** and are extended, not replaced —
-  `theme.extend` holds only `minHeight.touch`/`minWidth.touch` (WCAG 2.5.5) and
-  `minHeight.screen-offset` (`AuthTemplate`'s centering region).
+  `theme.extend` holds only `minHeight.touch`/`minWidth.touch` (WCAG 2.5.5),
+  `minHeight.screen-offset` (`AuthTemplate`'s centering region) and
+  `minHeight.player`/`minWidth.player` (YouTube's 200×200 minimum for `AppYouTubePlayer`).
 - `safelist` is empty, and that is a measured decision, not an oversight — see the comment
   in `tailwind.config.ts`. A class assembled from a lookup keyed by a prop is still a
   literal in a scanned file, so Tailwind finds it. You need a safelist entry only for a name
@@ -263,13 +264,15 @@ only locale) is in `docs/standards/i18n.md`. The Nuxt-specific mechanics:
 | W9 | Authorization decisions call core's `can()` and never restate a rule | **read and judge** — `grep -rn -e "OrgRole\." -e "\.role ===" -e "platformRole ===" app/composables app/stores app/middleware app/components` and read every hit: a comparison that decides what an actor may *do* — rather than merely what label to render, e.g. a role badge — is a restatement of a layer `can()` already evaluates, unless the file also appears in `grep -rln "from '@tubeguessr/core/authorization/policies'"`. `useCan` is the one place this application is meant to ask; a second place that arrives at its own answer is exactly the drift ADR-0006 exists to prevent | blocking | ADR-0006 — authorization is a pure function in core |
 
 **W6's second pattern has a known-benign baseline.** On a clean tree, measured from `apps/webapp`,
-it returns 18 hits and none is user-facing prose. The shapes seen today include an HTML
+it returns 22 hits and none is user-facing prose. The shapes seen today include an HTML
 comment's continuation line, a class-array or expression continuation inside a `:class`
-binding, a valueless boolean attribute (`check-policy`), a bare `v-else`, and the middle line
+binding, a valueless boolean attribute (`check-policy`, and the `data-*` test hooks on the room
+page's organisms), a bare `v-else`, and the middle line
 of a multi-line `{{ }}` interpolation (`AppRadioGroup.vue`). That list is illustrative, not
 complete: a hit that is not one of those shapes is worth reading, and a new shape is a reason
-to add it here rather than evidence the baseline is wrong. The first pattern returns one hit, a `Promise<void>`
-generic in a script block (`MfaChallengeForm.vue`); it is not markup and not prose. Re-measure
+to add it here rather than evidence the baseline is wrong. The first pattern returns two hits, a `Promise<void>`
+generic in a script block (`MfaChallengeForm.vue`) and a TSDoc line naming the `<canvas>` and
+`<img>` elements (`AppCanvasImage.vue`); neither is markup or prose. Re-measure
 both when the component set changes, and change these numbers in the same commit.
 
 The final character class is `[A-Za-z.!?]` and not `[A-Za-z]`, which is not a detail: most

@@ -13,6 +13,11 @@ export class GameRoomState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   /** The settings the room was created with. */
   @type(GameSettingsState) settings = new GameSettingsState();
+  /**
+   * The playlist import the room plays. Clients read the import's videos from the backend
+   * to search them; it names the whole playlist, never the round's video.
+   */
+  @type('string') importId = '';
   /** The current round, counting from 1; 0 while in the lobby. */
   @type('number') roundIndex = 0;
   /**

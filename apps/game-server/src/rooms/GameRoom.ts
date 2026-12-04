@@ -57,6 +57,7 @@ export class GameRoom extends Room<GameRoomState> {
         channelCount: playlistImport.channelCount,
       });
       this.setState(new GameRoomState());
+      this.state.importId = playlistImport.id;
       const settingsState = this.state.settings;
       settingsState.mode = settings.mode;
       settingsState.roundCount = settings.roundCount;

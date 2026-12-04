@@ -67,6 +67,15 @@ describe('GameRoom lobby', () => {
     expect(room.state.players.get(hostClient.sessionId)?.nickname).toBe('Host');
   });
 
+  it('tells every client which import the room plays, so a joiner can build its search', async () => {
+    const room = await colyseus.createRoom<GameRoomState>('game', createOptions());
+    const guestClient = await colyseus.connectTo(room, { nickname: 'Guest' });
+    await room.waitForNextPatch();
+
+    expect(room.state.importId).toBe(KNOWN_IMPORT_ID);
+    expect(guestClient.state.importId).toBe(KNOWN_IMPORT_ID);
+  });
+
   it('lets a second player join', async () => {
     const room = await createRoomWithHost();
     const hostClient = await colyseus.connectTo(room, { nickname: 'Host' });

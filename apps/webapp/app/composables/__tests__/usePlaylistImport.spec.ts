@@ -9,6 +9,7 @@ import { useAuthStore } from '~/stores/auth';
 import { stubNuxtAutoImports } from '~/test/stubNuxtAutoImports';
 import type { ApiClient, ApiRequest } from '~/types';
 import { PlaylistImportFailure } from '~/types';
+import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 
 /** A transport that answers every request with the given refusal. */
 function refusing(status: number): ApiClient {
@@ -168,5 +169,38 @@ describe('usePlaylistImport', () => {
     releases[1]?.();
     await second;
     expect(loading.value).toBe(false);
+  });
+
+  describe('loadImport', () => {
+    it('reads an import back by its id, so a room can search its videos', async () => {
+      const importer = usePlaylistImport();
+      await importer.importPlaylist('PLworldplaylist1');
+      const id = importer.playlistImport.value?.id;
+      expect(id).toBeDefined();
+
+      const { loadImport, playlistImport, loading } = usePlaylistImport();
+      await loadImport(id!);
+
+      expect(playlistImport.value?.videos.map((video) => video.videoId)).toEqual(['a', 'b', 'c']);
+      expect(loading.value).toBe(false);
+    });
+
+    it('says the import is gone when the backend no longer has it', async () => {
+      const { loadImport, playlistImport, failure } = usePlaylistImport();
+
+      await loadImport('00000000-0000-4000-8000-000000000000' as PlaylistImportId);
+
+      expect(playlistImport.value).toBeNull();
+      expect(failure.value).toBe(PlaylistImportFailure.NotFound);
+    });
+
+    it('reads an unreachable backend as unexpected', async () => {
+      useAuthStore().adoptTransport(unreachable());
+      const { loadImport, failure } = usePlaylistImport();
+
+      await loadImport('import-1' as PlaylistImportId);
+
+      expect(failure.value).toBe(PlaylistImportFailure.Unexpected);
+    });
   });
 });

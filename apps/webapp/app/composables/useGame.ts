@@ -1,13 +1,23 @@
-import type { Ref } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
+import type { RoomPhase } from '@tubeguessr/core/games/enums';
 import type { GameSettings } from '@tubeguessr/core/games/types';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
 import { createGame, joinGame } from '~/fetchers/game.fetchers';
 import { useGameStore } from '~/stores/game';
-import type { GameRoom } from '~/types';
+import type {
+  CurrentRound,
+  GameRoom,
+  GuessPick,
+  GuessRejectionReason,
+  RoomPlayer,
+  RoomSettings,
+  RoundRevealMessage,
+  Standing,
+} from '~/types';
 import { GameRefusalReason } from '~/types';
 
-/** Creating and joining a game, as a page reaches it. */
+/** Creating, joining and playing a game, as a page reaches it. */
 export interface UseGame {
   /** Whether a request to the game server is in flight. */
   readonly pending: Ref<boolean>;
@@ -34,10 +44,67 @@ export interface UseGame {
    * @returns the room's id, or `null` when it was refused (see {@link refusal})
    */
   readonly join: (roomId: string, nickname: string) => Promise<string | null>;
+  /**
+   * Whether this tab already holds a connection to a room.
+   *
+   * @param roomId - the room's id
+   * @returns `true` when the held room is that one
+   */
+  readonly isInRoom: (roomId: string) => boolean;
+  /** This client's session in the room, or `null`. */
+  readonly sessionId: ComputedRef<string | null>;
+  /** Where the room is in its life, as its messages last said. */
+  readonly phase: ComputedRef<RoomPhase>;
+  /** The host's session. */
+  readonly hostSessionId: ComputedRef<string>;
+  /** Whether this client hosts the room. */
+  readonly isHost: ComputedRef<boolean>;
+  /** The settings the room mirrors, or `null` before the state arrives. */
+  readonly settings: ComputedRef<RoomSettings | null>;
+  /** The playlist import the room plays, or `null` before the state says. */
+  readonly importId: ComputedRef<PlaylistImportId | null>;
+  /** The players, oldest first, with this round's lock-ins. */
+  readonly players: ComputedRef<RoomPlayer[]>;
+  /** The round being played or revealed, or `null`. */
+  readonly round: ComputedRef<CurrentRound | null>;
+  /** The round's deadline in epoch milliseconds, server time; 0 while no timer runs. */
+  readonly roundEndsAt: ComputedRef<number>;
+  /** Who has locked in this round, with the pick when this client may see it. */
+  readonly lockedPicks: ComputedRef<Record<string, GuessPick | null>>;
+  /** Whether this player has locked in this round. */
+  readonly hasLockedIn: ComputedRef<boolean>;
+  /** Whether a guess is out with no answer yet. */
+  readonly awaitingLockIn: ComputedRef<boolean>;
+  /** Why the last guess was refused, or `null`. */
+  readonly guessRejection: ComputedRef<GuessRejectionReason | null>;
+  /** The round's answer and scores while it is revealed, or `null`. */
+  readonly reveal: ComputedRef<RoundRevealMessage | null>;
+  /** The final standings once the game is over, or `null`. */
+  readonly standings: ComputedRef<Standing[] | null>;
+  /** Whether the connection closed without this tab leaving. */
+  readonly connectionLost: ComputedRef<boolean>;
+  /** The host begins the game. */
+  readonly startGame: () => void;
+  /**
+   * Tells the room this client has drawn a round's thumbnail; once per round.
+   *
+   * @param roundIndex - the round whose thumbnail was drawn
+   */
+  readonly acknowledgeThumbnail: (roundIndex: number) => void;
+  /**
+   * Locks in a guess; ignored while one is out or after locking in.
+   *
+   * @param pick - the video and its channel, or the channel alone
+   */
+  readonly lockIn: (pick: GuessPick) => void;
+  /** The host moves on from a reveal. */
+  readonly nextRound: () => void;
+  /** Leaves the room and forgets it. */
+  readonly leaveRoom: () => Promise<void>;
 }
 
 /**
- * Getting into a room on the game server.
+ * Getting into a room on the game server, and playing in it.
  *
  * There is no service between this and the fetchers, unlike the HTTP features: core defines
  * no `I*Service` for a room, which is a live connection and not a request/response
@@ -50,7 +117,11 @@ export interface UseGame {
  * The room that comes back is handed to the game store before this resolves, so the page the
  * caller navigates to finds the connection already open.
  *
- * @returns the state and the two verbs
+ * **Once in, the room's state is the store's.** Everything the room said is read from the
+ * game store and every verb goes through it; this composable only exposes them, so a page
+ * never touches the store or the connection.
+ *
+ * @returns the state and the verbs
  */
 export function useGame(): UseGame {
   const store = useGameStore();
@@ -88,5 +159,27 @@ export function useGame(): UseGame {
       attempt(() => createGame(serverUrl(), importId, settings, nickname), nickname)
     ),
     join: (roomId, nickname) => attempt(() => joinGame(serverUrl(), roomId, nickname), nickname),
+    isInRoom: (roomId) => store.roomId === roomId,
+    sessionId: computed(() => store.sessionId),
+    phase: computed(() => store.phase),
+    hostSessionId: computed(() => store.hostSessionId),
+    isHost: computed(() => store.isHost),
+    settings: computed(() => store.settings),
+    importId: computed(() => store.importId),
+    players: computed(() => store.players),
+    round: computed(() => store.round),
+    roundEndsAt: computed(() => store.roundEndsAt),
+    lockedPicks: computed(() => store.lockedPicks),
+    hasLockedIn: computed(() => store.hasLockedIn),
+    awaitingLockIn: computed(() => store.awaitingLockIn),
+    guessRejection: computed(() => store.guessRejection),
+    reveal: computed(() => store.reveal),
+    standings: computed(() => store.standings),
+    connectionLost: computed(() => store.connectionLost),
+    startGame: () => store.start(),
+    acknowledgeThumbnail: (roundIndex) => store.acknowledgeThumbnail(roundIndex),
+    lockIn: (pick) => store.guess(pick),
+    nextRound: () => store.next(),
+    leaveRoom: () => store.leave(),
   };
 }

@@ -24,7 +24,9 @@ const REASON_BY_ERROR_NAME: Readonly<Record<string, GameRefusalReason>> = {
  *
  * The message is tried first, because it names the exact refusal and several share one
  * numeric code (`4422` covers settings, playlist size, channel mode and nickname). A name
- * this webapp does not know falls back to the code, which groups them by kind. A failure
+ * this webapp does not know falls back to the code, which groups them by kind. Joining by id
+ * can also be refused by Colyseus itself, before the room is asked, and that refusal is read
+ * from Colyseus's message. A failure
  * with no numeric code at all never reached the server's own refusal path: the socket or the
  * matchmaking request failed, and the honest reading is that the server is not there.
  *
@@ -43,6 +45,10 @@ export function toGameRefusalReason(code: number | undefined, message: string): 
       return GameRefusalReason.InvalidSettings;
     case GameServerErrorCode.Unavailable:
       return GameRefusalReason.Unavailable;
+    case GameServerErrorCode.RoomUnavailable:
+      // Colyseus's wording, not the game server's: `room "<id>" is locked` is a room at its
+      // player limit; "not found" and "has been disposed" are both a room that is gone.
+      return /is locked/.test(message) ? GameRefusalReason.RoomFull : GameRefusalReason.RoomNotFound;
     default:
       return GameRefusalReason.Unexpected;
   }

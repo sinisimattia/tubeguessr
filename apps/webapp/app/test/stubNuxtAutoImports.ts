@@ -3,9 +3,11 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  onScopeDispose,
   onUnmounted,
   reactive,
   ref,
+  shallowRef,
   watch,
   watchEffect,
 } from 'vue';
@@ -34,6 +36,8 @@ export function stubNuxtAutoImports(): void {
   vi.stubGlobal('onMounted', onMounted);
   vi.stubGlobal('onBeforeUnmount', onBeforeUnmount);
   vi.stubGlobal('onUnmounted', onUnmounted);
+  vi.stubGlobal('onScopeDispose', onScopeDispose);
+  vi.stubGlobal('shallowRef', shallowRef);
   vi.stubGlobal('nextTick', nextTick);
   // Echoes the key AND its interpolation params (rather than the bare key), so a spec
   // can assert on the actual interpolated output instead of a stub that discards params.

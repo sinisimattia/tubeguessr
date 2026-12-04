@@ -48,6 +48,19 @@ describe('toGameRefusalReason', () => {
       .toBe(GameRefusalReason.InvalidSettings);
   });
 
+  it('reads a full room, which Colyseus reports as locked', () => {
+    // Colyseus's own wording (`MatchMaker.joinById`): a room at `maxClients` is locked.
+    expect(toGameRefusalReason(GameServerErrorCode.RoomUnavailable, 'room "abc" is locked'))
+      .toBe(GameRefusalReason.RoomFull);
+  });
+
+  it('reads a room that does not exist, or no longer does, as not found', () => {
+    expect(toGameRefusalReason(GameServerErrorCode.RoomUnavailable, 'room "abc" not found'))
+      .toBe(GameRefusalReason.RoomNotFound);
+    expect(toGameRefusalReason(GameServerErrorCode.RoomUnavailable, 'room "abc" has been disposed.'))
+      .toBe(GameRefusalReason.RoomNotFound);
+  });
+
   it('treats a refusal with no code the server uses as unexpected', () => {
     expect(toGameRefusalReason(500, 'whatever')).toBe(GameRefusalReason.Unexpected);
   });

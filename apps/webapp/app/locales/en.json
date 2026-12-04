@@ -24,7 +24,8 @@
       "noPlayableVideos": "That playlist has no videos we can use. Private, deleted and non-embeddable videos are left out.",
       "unavailable": "We could not reach YouTube. Try again in a moment.",
       "rateLimited": "You have imported a lot of playlists. Wait a while and try again.",
-      "unexpected": "Something went wrong importing that playlist. Try again."
+      "unexpected": "Something went wrong importing that playlist. Try again.",
+      "notFound": "That playlist is no longer available, so search is off for this game."
     },
     "settings": {
       "mode": "What players guess",
@@ -61,7 +62,70 @@
       "channelModeNeedsSeveralChannels": "Guess the channel needs a playlist with at least two channels.",
       "invalidNickname": "That nickname is not usable. Choose one with visible characters.",
       "unavailable": "We could not reach the game server. Try again in a moment.",
-      "unexpected": "Something went wrong creating the game. Try again."
+      "unexpected": "Something went wrong talking to the game server. Try again.",
+      "roomNotFound": "That room does not exist any more. Ask for a new link.",
+      "roomFull": "That room is full."
+    },
+    "room": {
+      "title": "Game room",
+      "joinPrompt": "Choose a nickname to join this game.",
+      "join": "Join game",
+      "connectionLost": "You are no longer connected to this game.",
+      "backHome": "Back to the home page",
+      "waitingForNextRound": "You are in. The next round starts when the host moves on."
+    },
+    "lobby": {
+      "title": "Waiting for players",
+      "inviteHint": "Share this link to invite others.",
+      "copyLink": "Copy link",
+      "copied": "Copied",
+      "players": "Players: {count}",
+      "host": "Host",
+      "you": "You",
+      "start": "Start game",
+      "waitingForHost": "Waiting for the host to start the game."
+    },
+    "round": {
+      "progress": "Round {roundIndex} of {roundCount}",
+      "secondsLeft": "{seconds} s left",
+      "waitingForPlayers": "Waiting for everyone’s thumbnail to load…",
+      "thumbnailLabel": "The thumbnail of the video to guess",
+      "thumbnailCredit": "Thumbnail from YouTube",
+      "thumbnailFailed": "The thumbnail could not be loaded. The round starts anyway in a few seconds."
+    },
+    "search": {
+      "videoLabel": "Search the playlist",
+      "videoPlaceholder": "Type part of a title or a channel name",
+      "channelLabel": "Pick the channel",
+      "channelPlaceholder": "Type to narrow the channels",
+      "noResults": "No video matches that.",
+      "lockIn": "Lock in"
+    },
+    "lockIn": {
+      "locked": "Locked in",
+      "guessing": "Guessing",
+      "waitingForOthers": "You are locked in. Waiting for the others."
+    },
+    "guessErrors": {
+      "invalidGuess": "That guess could not be read. Pick again.",
+      "unknownVideo": "That video is not in this game’s playlist. Pick again.",
+      "unknownChannel": "That channel is not in this game’s playlist. Pick again."
+    },
+    "reveal": {
+      "answer": "The answer",
+      "points": "{points} points",
+      "noGuess": "No guess",
+      "rightVideo": "Right video",
+      "rightChannel": "Right channel",
+      "nextRound": "Next round",
+      "showResults": "Show the results",
+      "waitingForHost": "Waiting for the host to continue."
+    },
+    "standings": {
+      "title": "Final standings",
+      "rank": "#{rank}",
+      "points": "{points} points",
+      "playAgain": "Create a new game"
     }
   },
   "common": {

@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import { useAudit } from '~/composables/useAudit';
 import { useAuth } from '~/composables/useAuth';
 import { useCan } from '~/composables/useCan';
+import { useCountdown } from '~/composables/useCountdown';
 import { useCurrentUser } from '~/composables/useCurrentUser';
 import { useGame } from '~/composables/useGame';
 import { useGrants } from '~/composables/useGrants';
@@ -62,9 +63,20 @@ const NuxtLink = defineComponent({
   },
 });
 
+/**
+ * `ClientOnly`, as far as anything under test is concerned: a spec runs in a browser-like
+ * environment, so what would render on the client renders.
+ */
+const ClientOnly = defineComponent({
+  name: 'ClientOnly',
+  setup(_props, { slots }) {
+    return () => slots.default?.();
+  },
+});
+
 /** Every project component, by the name Nuxt would register it under. */
 export function libraryComponents(): Record<string, Component> {
-  const registry: Record<string, Component> = { NuxtLink };
+  const registry: Record<string, Component> = { NuxtLink, ClientOnly };
   for (const layer of LAYERS) {
     for (const [file, module] of Object.entries(layer)) {
       const name = file.slice(file.lastIndexOf('/') + 1, -'.vue'.length);
@@ -138,6 +150,8 @@ export function stubAutoImports(): void {
   vi.stubGlobal('useGame', useGame);
   vi.stubGlobal('usePlaylistImport', usePlaylistImport);
   vi.stubGlobal('useCan', useCan);
+  vi.stubGlobal('useCountdown', useCountdown);
+  vi.stubGlobal('useRequestURL', () => new URL('http://localhost:3001/'));
   vi.stubGlobal('navigateTo', (to: string) => {
     navigations.push(to);
     return Promise.resolve();

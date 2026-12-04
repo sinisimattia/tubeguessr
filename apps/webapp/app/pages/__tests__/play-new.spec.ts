@@ -9,12 +9,18 @@ import type { StubBackend } from '~/services/__tests__/stubBackend';
 import { stubBackend } from '~/services/__tests__/stubBackend';
 import { useAuthStore } from '~/stores/auth';
 import { useGameStore } from '~/stores/game';
+import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { ApiRequest } from '~/types';
 import { GameRefusalReason } from '~/types';
 import NewGamePage from '../play/new.vue';
 
 const fetchers = vi.hoisted(() => ({ createGame: vi.fn(), joinGame: vi.fn() }));
-vi.mock('~/fetchers/game.fetchers', () => fetchers);
+// Only the two calls that open a connection are faked; listening and sending run for real
+// against the fake room.
+vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/fetchers/game.fetchers')>()),
+  ...fetchers,
+}));
 
 /**
  * The create-a-game page, end to end through its real composables, forms and stores,
@@ -80,8 +86,7 @@ describe('play/new.vue', () => {
   });
 
   it('creates the room from the import and navigates to it', async () => {
-    const room = { roomId: 'room-1', leave: vi.fn() };
-    fetchers.createGame.mockResolvedValue(room);
+    fetchers.createGame.mockResolvedValue(fakeGameRoom('room-1').room);
     const wrapper = mount(NewGamePage, { global: mountOptions() });
     await importPlaylist(wrapper, 'PLworldplaylist1');
 

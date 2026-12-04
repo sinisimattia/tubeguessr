@@ -6,22 +6,29 @@ import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
 import { useGame } from '~/composables/useGame';
 import { useGameStore } from '~/stores/game';
 import { stubNuxtAutoImports } from '~/test/stubNuxtAutoImports';
+import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { GameRoom } from '~/types';
-import { GameRefusalReason } from '~/types';
+import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
+import { RoomPhase } from '@tubeguessr/core/games/enums';
 
 const fetchers = vi.hoisted(() => ({
   createGame: vi.fn(),
   joinGame: vi.fn(),
 }));
 
-vi.mock('~/fetchers/game.fetchers', () => fetchers);
+// Only the two calls that open a connection are faked; listening and sending run for real
+// against the fake room.
+vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/fetchers/game.fetchers')>()),
+  ...fetchers,
+}));
 
 const IMPORT_ID = 'import-1' as PlaylistImportId;
 const GONE_IMPORT_ID = 'gone' as PlaylistImportId;
 
-/** A room as far as the store and composable care: an id and a way out. */
+/** A room as far as the store and composable care. */
 function fakeRoom(roomId: string): GameRoom {
-  return { roomId, leave: vi.fn().mockResolvedValue(1000) } as unknown as GameRoom;
+  return fakeGameRoom(roomId).room;
 }
 
 describe('useGame', () => {
@@ -167,6 +174,64 @@ describe('useGame', () => {
 
       expect(await join('room-9', ' ')).toBeNull();
       expect(refusal.value).toBe(GameRefusalReason.InvalidNickname);
+    });
+  });
+
+  describe('in the room', () => {
+    it('knows whether it already holds a given room', () => {
+      const { isInRoom } = useGame();
+      useGameStore().adoptRoom(fakeRoom('room-1'), 'Ada');
+
+      expect(isInRoom('room-1')).toBe(true);
+      expect(isInRoom('room-2')).toBe(false);
+    });
+
+    it('shows what the store applied from the room', () => {
+      const fake = fakeGameRoom('room-1', 'session-self');
+      useGameStore().adoptRoom(fake.room, 'Ada');
+      const game = useGame();
+
+      fake.changeState(() => undefined);
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: 'u' });
+      fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: 99 });
+
+      expect(game.phase.value).toBe(RoomPhase.Round);
+      expect(game.round.value).toEqual({ roundIndex: 1, thumbnailUrl: 'u' });
+      expect(game.roundEndsAt.value).toBe(99);
+      expect(game.isHost.value).toBe(true);
+      expect(game.sessionId.value).toBe('session-self');
+      expect(game.players.value.map((player) => player.nickname)).toEqual(['Ada']);
+      expect(game.importId.value).toBe('import-1');
+    });
+
+    it('sends the four player verbs through the held room', () => {
+      const fake = fakeGameRoom('room-1');
+      useGameStore().adoptRoom(fake.room, 'Ada');
+      const game = useGame();
+
+      game.startGame();
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: 'u' });
+      game.acknowledgeThumbnail(1);
+      game.lockIn({ videoId: 'v', channelId: 'c' });
+      game.nextRound();
+
+      expect(fake.sent.map((sent) => sent.type)).toEqual([
+        GameClientMessage.Start,
+        GameClientMessage.ThumbnailLoaded,
+        GameClientMessage.Guess,
+        GameClientMessage.Next,
+      ]);
+    });
+
+    it('leaves the room and forgets it', async () => {
+      const fake = fakeGameRoom('room-1');
+      useGameStore().adoptRoom(fake.room, 'Ada');
+      const { leaveRoom, isInRoom } = useGame();
+
+      await leaveRoom();
+
+      expect(fake.leave).toHaveBeenCalledTimes(1);
+      expect(isInRoom('room-1')).toBe(false);
     });
   });
 });

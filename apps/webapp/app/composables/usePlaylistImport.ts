@@ -3,7 +3,9 @@ import type { PlaylistImport } from '@tubeguessr/core/playlists/entities';
 import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
+  PlaylistImportNotFoundError,
 } from '@tubeguessr/core/playlists/errors';
+import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { ApiError } from '~/fetchers';
 import { PlaylistImportHttpService } from '~/services';
 import { useAuthStore } from '~/stores/auth';
@@ -28,6 +30,15 @@ export interface UsePlaylistImport {
    * @param playlistLink - a YouTube playlist link or a bare playlist ID, as pasted
    */
   readonly importPlaylist: (playlistLink: string) => Promise<void>;
+  /**
+   * Reads an existing import back by its id, replacing whatever was held: how a room gets
+   * the videos its search runs over.
+   *
+   * Resolves either way: a failure is {@link failure}, never a throw.
+   *
+   * @param importId - the import's identifier, as the room's state names it
+   */
+  readonly loadImport: (importId: PlaylistImportId) => Promise<void>;
 }
 
 /**
@@ -42,13 +53,15 @@ function failureOf(error: unknown): PlaylistImportFailure {
   if (error instanceof PlaylistHasNoPlayableVideosError) {
     return PlaylistImportFailure.NoPlayableVideos;
   }
+  if (error instanceof PlaylistImportNotFoundError) return PlaylistImportFailure.NotFound;
   if (error instanceof ApiError && error.status === 429) return PlaylistImportFailure.RateLimited;
   if (error instanceof ApiError && error.status === 502) return PlaylistImportFailure.Unavailable;
   return PlaylistImportFailure.Unexpected;
 }
 
 /**
- * Importing a playlist, as the create-a-game page reaches it.
+ * Importing a playlist, as the create-a-game page reaches it, or reading one back, as a room
+ * reaches the videos its search runs over.
  *
  * The state is local to the caller: one page owns one import. Nothing else needs to agree
  * about it, so it is not in a store.
@@ -83,7 +96,10 @@ export function usePlaylistImport(): UsePlaylistImport {
   /** Which attempt is the newest. A response from any other is stale and is dropped. */
   let latest = 0;
 
-  async function importPlaylist(playlistLink: string): Promise<void> {
+  /** Runs one attempt: only the newest answers, and the held import goes while it runs. */
+  async function run(
+    fetchImport: (service: PlaylistImportHttpService) => Promise<PlaylistImport>,
+  ): Promise<void> {
     latest += 1;
     const attempt = latest;
     loading.value = true;
@@ -92,8 +108,8 @@ export function usePlaylistImport(): UsePlaylistImport {
     // playlist can be acted on beside a request for its replacement.
     playlistImport.value = null;
     try {
-      const imported = await new PlaylistImportHttpService(store.authenticatedClient())
-        .importPlaylist({ playlistLink });
+      const service = new PlaylistImportHttpService(store.authenticatedClient());
+      const imported = await fetchImport(service);
       if (attempt === latest) playlistImport.value = imported;
     } catch (error) {
       if (attempt === latest) failure.value = failureOf(error);
@@ -102,5 +118,12 @@ export function usePlaylistImport(): UsePlaylistImport {
     }
   }
 
-  return { playlistImport, summary, loading, failure, importPlaylist };
+  return {
+    playlistImport,
+    summary,
+    loading,
+    failure,
+    importPlaylist: (playlistLink) => run((service) => service.importPlaylist({ playlistLink })),
+    loadImport: (importId) => run((service) => service.getImport(importId)),
+  };
 }

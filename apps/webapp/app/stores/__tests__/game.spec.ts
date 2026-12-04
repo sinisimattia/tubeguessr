@@ -1,12 +1,53 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
+import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import { useGameStore } from '~/stores/game';
-import type { GameRoom } from '~/types';
+import { fakeGameRoom } from '~/test/fakeGameRoom';
+import type { FakeGameRoom } from '~/test/fakeGameRoom';
+import { GameClientMessage, GameServerMessage, GuessRejectionReason } from '~/types';
+import type { RoundRevealMessage } from '~/types';
 
-/** The two things the store asks of a room. */
-function fakeRoom(roomId: string): { room: GameRoom; leave: ReturnType<typeof vi.fn> } {
-  const leave = vi.fn().mockResolvedValue(1000);
-  return { room: { roomId, leave } as unknown as GameRoom, leave };
+const SELF = 'session-self';
+const OTHER = 'session-other';
+
+/** A room the store has adopted, with a second player already in it. */
+function adoptedRoom(): FakeGameRoom {
+  const fake = fakeGameRoom('room-1', SELF);
+  useGameStore().adoptRoom(fake.room, 'Ada');
+  fake.changeState((state) => {
+    state.players.set(OTHER, { nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2 });
+  });
+  return fake;
+}
+
+/** Plays the server's part up to a running round. */
+function startRound(fake: FakeGameRoom, roundIndex = 1): void {
+  fake.deliver(GameServerMessage.RoundStart, {
+    roundIndex,
+    thumbnailUrl: `https://i.ytimg.com/vi/x${roundIndex}/maxresdefault.jpg`,
+  });
+  fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: 1_000_000 });
+}
+
+/** The second player, as the store lists them. */
+function otherPlayer() {
+  return useGameStore().players.find((player) => player.sessionId === OTHER);
+}
+
+function revealMessage(): RoundRevealMessage {
+  const score = {
+    basePoints: 5000, speedBonus: 250, total: 5250, channelCorrect: true, videoCorrect: true,
+  };
+  const miss = {
+    basePoints: 0, speedBonus: 0, total: 0, channelCorrect: false, videoCorrect: false,
+  };
+  return {
+    answer: makePlaylistVideoJSON({ videoId: 'answer', channelId: 'channel-1' }),
+    scores: { [SELF]: score, [OTHER]: miss },
+    picks: { [SELF]: 'answer', [OTHER]: null },
+    channelPicks: { [SELF]: 'channel-1', [OTHER]: null },
+  };
 }
 
 describe('game store', () => {
@@ -14,62 +55,351 @@ describe('game store', () => {
     setActivePinia(createPinia());
   });
 
-  it('starts with no room', () => {
-    const store = useGameStore();
+  describe('holding the room', () => {
+    it('starts with no room', () => {
+      const store = useGameStore();
 
-    expect(store.room).toBeNull();
-    expect(store.roomId).toBeNull();
-    expect(store.nickname).toBeNull();
+      expect(store.room).toBeNull();
+      expect(store.roomId).toBeNull();
+      expect(store.nickname).toBeNull();
+      expect(store.sessionId).toBeNull();
+      expect(store.phase).toBe(RoomPhase.Lobby);
+    });
+
+    it('holds the room it was handed, with the nickname it was joined under', () => {
+      const store = useGameStore();
+      const { room } = fakeGameRoom('room-1', SELF);
+
+      store.adoptRoom(room, 'Ada');
+
+      expect(store.room).toBe(room);
+      expect(store.roomId).toBe('room-1');
+      expect(store.sessionId).toBe(SELF);
+      expect(store.nickname).toBe('Ada');
+    });
+
+    it('listens for every server message the moment it takes the room', () => {
+      const fake = fakeGameRoom();
+
+      useGameStore().adoptRoom(fake.room, 'Ada');
+
+      expect(fake.registeredTypes().sort()).toEqual(Object.values(GameServerMessage).sort());
+    });
+
+    it('leaves the room it held before taking another', () => {
+      const store = useGameStore();
+      const first = fakeGameRoom('room-1');
+      const second = fakeGameRoom('room-2');
+      store.adoptRoom(first.room, 'Ada');
+
+      store.adoptRoom(second.room, 'Ada');
+
+      expect(first.leave).toHaveBeenCalledTimes(1);
+      expect(second.leave).not.toHaveBeenCalled();
+      expect(store.roomId).toBe('room-2');
+      expect(store.connectionLost).toBe(false);
+    });
+
+    it('does not leave a room it is handed again', () => {
+      const store = useGameStore();
+      const { room, leave } = fakeGameRoom('room-1');
+      store.adoptRoom(room, 'Ada');
+
+      store.adoptRoom(room, 'Ada');
+
+      expect(leave).not.toHaveBeenCalled();
+    });
+
+    it('leaves and forgets on request, without reading its own goodbye as a lost connection', async () => {
+      const store = useGameStore();
+      const fake = adoptedRoom();
+      startRound(fake);
+
+      await store.leave();
+
+      expect(fake.leave).toHaveBeenCalledTimes(1);
+      expect(store.room).toBeNull();
+      expect(store.roomId).toBeNull();
+      expect(store.nickname).toBeNull();
+      expect(store.round).toBeNull();
+      expect(store.players).toEqual([]);
+      expect(store.connectionLost).toBe(false);
+    });
+
+    it('leaving with no room is a no-op', async () => {
+      await expect(useGameStore().leave()).resolves.toBeUndefined();
+    });
+
+    it('notices when the server drops the connection', () => {
+      const fake = adoptedRoom();
+
+      fake.drop();
+
+      expect(useGameStore().connectionLost).toBe(true);
+    });
   });
 
-  it('holds the room it was handed, with the nickname it was joined under', () => {
-    const store = useGameStore();
-    const { room } = fakeRoom('room-1');
+  describe('reading the state', () => {
+    it('reads the players, the host, the settings and the import out of the state', () => {
+      adoptedRoom();
+      const store = useGameStore();
 
-    store.adoptRoom(room, 'Ada');
+      expect(store.players.map((player) => player.nickname)).toEqual(['Ada', 'Grace']);
+      expect(store.hostSessionId).toBe(SELF);
+      expect(store.isHost).toBe(true);
+      expect(store.settings?.roundCount).toBe(3);
+      expect(store.importId).toBe('import-1');
+    });
 
-    expect(store.room).toBe(room);
-    expect(store.roomId).toBe('room-1');
-    expect(store.nickname).toBe('Ada');
+    it('lists the players oldest first, whatever order the state keeps them in', () => {
+      const fake = adoptedRoom();
+
+      fake.changeState((state) => {
+        state.players.set('session-early', { nickname: 'Early', score: 0, hasLockedIn: false, connectedAt: 0 });
+      });
+
+      expect(useGameStore().players.map((player) => player.nickname)).toEqual(['Early', 'Ada', 'Grace']);
+    });
+
+    it('takes the phase from the state until a message says otherwise', () => {
+      const fake = adoptedRoom();
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Reveal;
+      });
+
+      expect(useGameStore().phase).toBe(RoomPhase.Reveal);
+    });
   });
 
-  it('leaves the room it held before taking another', () => {
-    const store = useGameStore();
-    const first = fakeRoom('room-1');
-    const second = fakeRoom('room-2');
-    store.adoptRoom(first.room, 'Ada');
+  describe('applying messages', () => {
+    it('applies round:start before the state patch arrives', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
 
-    store.adoptRoom(second.room, 'Ada');
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: 'https://i.ytimg.com/vi/a/0.jpg' });
 
-    expect(first.leave).toHaveBeenCalledTimes(1);
-    expect(second.leave).not.toHaveBeenCalled();
-    expect(store.roomId).toBe('room-2');
+      expect(store.phase).toBe(RoomPhase.Round);
+      expect(store.round).toEqual({ roundIndex: 1, thumbnailUrl: 'https://i.ytimg.com/vi/a/0.jpg' });
+      expect(store.roundEndsAt).toBe(0);
+    });
+
+    it('keeps the message phase when a later patch carries the same round', () => {
+      const fake = adoptedRoom();
+      startRound(fake);
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Round;
+        state.roundIndex = 1;
+      });
+
+      expect(useGameStore().phase).toBe(RoomPhase.Round);
+    });
+
+    it('applies round:timer, including a countdown that shortens it', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+      expect(store.roundEndsAt).toBe(1_000_000);
+
+      fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: 900_000 });
+
+      expect(store.roundEndsAt).toBe(900_000);
+    });
+
+    it('applies guess:locked, with and without a pick', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+
+      fake.deliver(GameServerMessage.GuessLocked, { sessionId: OTHER });
+      expect(store.lockedPicks).toEqual({ [OTHER]: null });
+      expect(store.players.find((player) => player.sessionId === OTHER)?.hasLockedIn).toBe(true);
+
+      fake.deliver(GameServerMessage.GuessLocked, { sessionId: OTHER, videoId: 'v-1', channelId: 'c-1' });
+      expect(store.lockedPicks).toEqual({ [OTHER]: { videoId: 'v-1', channelId: 'c-1' } });
+    });
+
+    it('does not trust a lock-in the state still carries from the previous round', () => {
+      const fake = adoptedRoom();
+      startRound(fake, 1);
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Round;
+        state.roundIndex = 1;
+        state.players.set(OTHER, { nickname: 'Grace', score: 0, hasLockedIn: true, connectedAt: 2 });
+      });
+      expect(otherPlayer()?.hasLockedIn).toBe(true);
+
+      // Round 2 begins; the patch resetting hasLockedIn has not arrived yet.
+      startRound(fake, 2);
+
+      expect(otherPlayer()?.hasLockedIn).toBe(false);
+    });
+
+    it('applies round:reveal and forgets the round\'s live picks', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+      fake.deliver(GameServerMessage.GuessLocked, { sessionId: OTHER });
+
+      fake.deliver(GameServerMessage.RoundReveal, revealMessage());
+
+      expect(store.phase).toBe(RoomPhase.Reveal);
+      expect(store.reveal).toEqual(revealMessage());
+      expect(store.roundEndsAt).toBe(0);
+    });
+
+    it('applies game:finished', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      const standings = [
+        { sessionId: SELF, nickname: 'Ada', score: 5250 },
+        { sessionId: OTHER, nickname: 'Grace', score: 0 },
+      ];
+
+      fake.deliver(GameServerMessage.GameFinished, { standings });
+
+      expect(store.phase).toBe(RoomPhase.Finished);
+      expect(store.standings).toEqual(standings);
+    });
+
+    it('reads standings from the state for a player who arrives after the game finished', () => {
+      const fake = adoptedRoom();
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Finished;
+        state.players.set(OTHER, { nickname: 'Grace', score: 900, hasLockedIn: false, connectedAt: 2 });
+      });
+
+      expect(useGameStore().standings).toEqual([
+        { sessionId: OTHER, nickname: 'Grace', score: 900 },
+        { sessionId: SELF, nickname: 'Ada', score: 0 },
+      ]);
+    });
+
+    it('starts each round clean', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake, 1);
+      store.guess({ videoId: 'v-1', channelId: 'c-1' });
+      fake.deliver(GameServerMessage.GuessRejected, { reason: GuessRejectionReason.UnknownVideo });
+      fake.deliver(GameServerMessage.RoundReveal, revealMessage());
+
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 2, thumbnailUrl: 'https://i.ytimg.com/vi/b/0.jpg' });
+
+      expect(store.reveal).toBeNull();
+      expect(store.lockedPicks).toEqual({});
+      expect(store.guessRejection).toBeNull();
+      expect(store.awaitingLockIn).toBe(false);
+    });
   });
 
-  it('does not leave a room it is handed again', () => {
-    const store = useGameStore();
-    const { room, leave } = fakeRoom('room-1');
-    store.adoptRoom(room, 'Ada');
+  describe('sending', () => {
+    it('asks the room to start', () => {
+      const fake = adoptedRoom();
 
-    store.adoptRoom(room, 'Ada');
+      useGameStore().start();
 
-    expect(leave).not.toHaveBeenCalled();
+      expect(fake.sent).toEqual([{ type: GameClientMessage.Start, message: undefined }]);
+    });
+
+    it('acknowledges the current round\'s thumbnail once, tagged with its round', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake, 2);
+
+      store.acknowledgeThumbnail(2);
+      store.acknowledgeThumbnail(2);
+
+      expect(fake.sent).toEqual([
+        { type: GameClientMessage.ThumbnailLoaded, message: { roundIndex: 2 } },
+      ]);
+    });
+
+    it('does not acknowledge a thumbnail for a round that is over', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake, 2);
+
+      store.acknowledgeThumbnail(1);
+
+      expect(fake.sent).toEqual([]);
+    });
+
+    it('sends a guess and waits for the lock-in', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+
+      store.guess({ videoId: 'v-1', channelId: 'c-1' });
+
+      expect(fake.sent).toEqual([{ type: GameClientMessage.Guess, message: { videoId: 'v-1', channelId: 'c-1' } }]);
+      expect(store.awaitingLockIn).toBe(true);
+      expect(store.hasLockedIn).toBe(false);
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Round;
+        state.roundIndex = 1;
+        state.players.set(SELF, { nickname: 'Ada', score: 0, hasLockedIn: true, connectedAt: 1 });
+      });
+
+      expect(store.hasLockedIn).toBe(true);
+      expect(store.awaitingLockIn).toBe(false);
+    });
+
+    it('does not send a second guess while the first is out', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+
+      store.guess({ videoId: 'v-1', channelId: 'c-1' });
+      store.guess({ videoId: 'v-2', channelId: 'c-1' });
+
+      expect(fake.sent).toHaveLength(1);
+    });
+
+    it('lets the player guess again after a rejection, and says why', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake);
+      store.guess({ videoId: 'v-1', channelId: 'c-1' });
+
+      fake.deliver(GameServerMessage.GuessRejected, { reason: GuessRejectionReason.UnknownVideo });
+
+      expect(store.guessRejection).toBe(GuessRejectionReason.UnknownVideo);
+      expect(store.awaitingLockIn).toBe(false);
+      store.guess({ videoId: 'v-2', channelId: 'c-1' });
+      expect(fake.sent).toHaveLength(2);
+      expect(store.guessRejection).toBeNull();
+    });
+
+    it('asks for the next round', () => {
+      const fake = adoptedRoom();
+
+      useGameStore().next();
+
+      expect(fake.sent).toEqual([{ type: GameClientMessage.Next, message: undefined }]);
+    });
+
+    it('sends nothing without a room', () => {
+      const store = useGameStore();
+
+      expect(() => {
+        store.start();
+        store.next();
+        store.guess({ videoId: null, channelId: 'c-1' });
+        store.acknowledgeThumbnail(1);
+      }).not.toThrow();
+    });
   });
 
-  it('leaves and forgets on request', async () => {
-    const store = useGameStore();
-    const { room, leave } = fakeRoom('room-1');
-    store.adoptRoom(room, 'Ada');
+  it('reads the visibility setting the room mirrors', () => {
+    const fake = adoptedRoom();
 
-    await store.leave();
+    fake.changeState((state) => {
+      state.settings.guessVisibility = GuessVisibility.Live;
+    });
 
-    expect(leave).toHaveBeenCalledTimes(1);
-    expect(store.room).toBeNull();
-    expect(store.roomId).toBeNull();
-    expect(store.nickname).toBeNull();
-  });
-
-  it('leaving with no room is a no-op', async () => {
-    await expect(useGameStore().leave()).resolves.toBeUndefined();
+    expect(useGameStore().settings?.guessVisibility).toBe(GuessVisibility.Live);
   });
 });

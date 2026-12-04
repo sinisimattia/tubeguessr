@@ -1,19 +1,48 @@
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
-import type { GameRoom } from '~/types';
+import { RoomPhase } from '@tubeguessr/core/games/enums';
+import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
+import {
+  acknowledgeThumbnail as sendThumbnailAcknowledgement,
+  listenToRoom,
+  requestNextRound,
+  sendGuess,
+  startGame,
+} from '~/fetchers/game.fetchers';
+import type {
+  CurrentRound,
+  GameRoom,
+  GameRoomSnapshot,
+  GuessPick,
+  GuessRejectionReason,
+  RoomPlayer,
+  RoomSettings,
+  RoundRevealMessage,
+  Standing,
+} from '~/types';
 
 /**
- * The room this browser tab is connected to.
+ * The room this browser tab is connected to, and everything the room has said.
  *
  * A connection outlives the page that opened it: the host creates a room on `/play/new` and
  * is sent to `/play/<id>`, and the second page must find the socket the first one opened
  * rather than join again and become a second player. That is state two pages have to agree
  * about, which is what a store is for.
  *
- * **The room is held in a `shallowRef`, and the store is never serialized.** A `Room` is a
- * live socket with its own state tree; making it deeply reactive would wrap every field of
- * it in a proxy and would try to put it in the SSR payload, where it cannot go. Nothing here
- * runs on the server: only a browser can open the connection.
+ * **The room is listened to from the moment it is adopted.** A player joining mid-round is
+ * sent `round:start` at once, before any page has mounted, and a message nobody listens for
+ * is lost. So the listening starts here, in the same tick the join resolves.
+ *
+ * **The phase follows the messages, not the state.** The server sends `round:start` and
+ * `round:reveal` the moment they happen and the matching state patch up to 50 ms later, so
+ * the state is only read for the phase until the first message arrives (a player arriving
+ * during a reveal, say). For the same reason a lock-in the state reports is trusted only
+ * once the state has caught up with the round the messages announced.
+ *
+ * **The room is held in a `shallowRef`, and everything read from it is plain data.** A `Room`
+ * is a live socket with its own state tree; making it deeply reactive would wrap every field
+ * of it in a proxy and would try to put it in the SSR payload, where it cannot go. Nothing
+ * here runs on the server: only a browser can open the connection.
  */
 export const useGameStore = defineStore('game', () => {
   /** The room joined, or `null`. */
@@ -22,11 +51,178 @@ export const useGameStore = defineStore('game', () => {
   /** The nickname the room was joined under, as typed (the room may have adjusted it). */
   const nickname = shallowRef<string | null>(null);
 
+  /** The room's synced state as last read, or `null` before it first arrives. */
+  const snapshot = shallowRef<GameRoomSnapshot | null>(null);
+
+  /** The phase the last message put the room in, or `null` before any message. */
+  const messagePhase = ref<RoomPhase | null>(null);
+
+  /** The round being played or revealed, as `round:start` announced it. */
+  const round = shallowRef<CurrentRound | null>(null);
+
+  /** The round's deadline in epoch milliseconds, server time; 0 while no timer runs. */
+  const roundEndsAt = ref(0);
+
+  /**
+   * Who `guess:locked` said has locked in this round, with their pick when this client was
+   * allowed to see it (live visibility, after locking in itself) and `null` otherwise.
+   */
+  const lockedPicks = shallowRef<Record<string, GuessPick | null>>({});
+
+  /** The last round's answer and scores, while it is being revealed. */
+  const reveal = shallowRef<RoundRevealMessage | null>(null);
+
+  /** The final standings `game:finished` sent, or `null`. */
+  const finalStandings = shallowRef<Standing[] | null>(null);
+
+  /** Why this player's last guess was refused, or `null`. */
+  const guessRejection = ref<GuessRejectionReason | null>(null);
+
+  /** Whether a guess has gone out this round with no answer yet. */
+  const guessSent = ref(false);
+
+  /** The round whose thumbnail this client has acknowledged, or 0. */
+  const acknowledgedRoundIndex = ref(0);
+
+  /** Whether the connection closed without this tab leaving. */
+  const connectionLost = ref(false);
+
   /** The joined room's id, or `null`. */
   const roomId = computed<string | null>(() => room.value?.roomId ?? null);
 
+  /** This client's session in the room, or `null`. */
+  const sessionId = computed<string | null>(() => room.value?.sessionId ?? null);
+
+  /** Where the room is in its life. */
+  const phase = computed<RoomPhase>(() => (
+    messagePhase.value ?? snapshot.value?.phase ?? RoomPhase.Lobby
+  ));
+
+  /** The host's session, or an empty string before the state arrives. */
+  const hostSessionId = computed<string>(() => snapshot.value?.hostSessionId ?? '');
+
+  /** Whether this client hosts the room. */
+  const isHost = computed<boolean>(() => (
+    sessionId.value !== null && sessionId.value === hostSessionId.value
+  ));
+
+  /** The settings the room mirrors, or `null` before the state arrives. */
+  const settings = computed<RoomSettings | null>(() => snapshot.value?.settings ?? null);
+
+  /** The playlist import the room plays, or `null` before the state says. */
+  const importId = computed<PlaylistImportId | null>(() => snapshot.value?.importId ?? null);
+
   /**
-   * Takes over a room that was just joined.
+   * The players, oldest first, with `hasLockedIn` meaning "this round".
+   *
+   * The state's flag counts only once the state is on the round the messages announced;
+   * until then it may still be the previous round's.
+   */
+  const players = computed<RoomPlayer[]>(() => {
+    const current = snapshot.value;
+    if (current === null) return [];
+    const stateIsOnThisRound = current.phase === RoomPhase.Round
+      && round.value !== null
+      && current.roundIndex === round.value.roundIndex;
+    return current.players.map((player) => ({
+      ...player,
+      hasLockedIn: (stateIsOnThisRound && player.hasLockedIn)
+        || player.sessionId in lockedPicks.value,
+    }));
+  });
+
+  /** Whether this player has locked in this round. */
+  const hasLockedIn = computed<boolean>(() => (
+    players.value.some((player) => player.sessionId === sessionId.value && player.hasLockedIn)
+  ));
+
+  /** Whether a guess has gone out and neither a lock-in nor a refusal has come back. */
+  const awaitingLockIn = computed<boolean>(() => guessSent.value && !hasLockedIn.value);
+
+  /**
+   * The final standings: as `game:finished` sent them, or, for a player who arrived after
+   * the game finished, read from the state in the server's own order (score, then seniority).
+   */
+  const standings = computed<Standing[] | null>(() => {
+    if (finalStandings.value !== null) return finalStandings.value;
+    if (phase.value !== RoomPhase.Finished) return null;
+    return [...players.value]
+      .sort((first, second) => second.score - first.score || first.connectedAt - second.connectedAt)
+      .map(({ sessionId: playerSessionId, nickname: playerNickname, score }) => ({
+        sessionId: playerSessionId,
+        nickname: playerNickname,
+        score,
+      }));
+  });
+
+  /** Forgets everything the previous room said. */
+  function resetRoomState(): void {
+    snapshot.value = null;
+    messagePhase.value = null;
+    round.value = null;
+    roundEndsAt.value = 0;
+    lockedPicks.value = {};
+    reveal.value = null;
+    finalStandings.value = null;
+    guessRejection.value = null;
+    guessSent.value = false;
+    acknowledgedRoundIndex.value = 0;
+    connectionLost.value = false;
+  }
+
+  /** Starts listening to a room; every handler ignores a room that is no longer held. */
+  function listen(joined: GameRoom): void {
+    const isHeld = (): boolean => room.value === joined;
+    listenToRoom(joined, {
+      snapshot: (next) => {
+        if (isHeld()) snapshot.value = next;
+      },
+      roundStart: (message) => {
+        if (!isHeld()) return;
+        messagePhase.value = RoomPhase.Round;
+        round.value = { roundIndex: message.roundIndex, thumbnailUrl: message.thumbnailUrl };
+        roundEndsAt.value = 0;
+        lockedPicks.value = {};
+        reveal.value = null;
+        guessRejection.value = null;
+        guessSent.value = false;
+      },
+      roundTimer: (message) => {
+        if (isHeld()) roundEndsAt.value = message.roundEndsAt;
+      },
+      guessLocked: (message) => {
+        if (!isHeld()) return;
+        const pick = typeof message.channelId === 'string'
+          ? { videoId: message.videoId ?? null, channelId: message.channelId }
+          : null;
+        lockedPicks.value = { ...lockedPicks.value, [message.sessionId]: pick };
+      },
+      guessRejected: (message) => {
+        if (!isHeld()) return;
+        guessRejection.value = message.reason;
+        guessSent.value = false;
+      },
+      roundReveal: (message) => {
+        if (!isHeld()) return;
+        messagePhase.value = RoomPhase.Reveal;
+        reveal.value = message;
+        roundEndsAt.value = 0;
+        guessSent.value = false;
+      },
+      gameFinished: (message) => {
+        if (!isHeld()) return;
+        messagePhase.value = RoomPhase.Finished;
+        finalStandings.value = message.standings;
+        reveal.value = null;
+      },
+      left: () => {
+        if (isHeld()) connectionLost.value = true;
+      },
+    });
+  }
+
+  /**
+   * Takes over a room that was just joined, and starts listening to it.
    *
    * A room already held is left first, unless it is the one being handed in: a tab is in
    * one room at a time, and a second connection would count as a second player.
@@ -36,13 +232,19 @@ export const useGameStore = defineStore('game', () => {
    */
   function adoptRoom(joined: GameRoom, joinedAs: string): void {
     const previous = room.value;
-    if (previous !== null && previous !== joined) {
+    if (previous === joined) {
+      nickname.value = joinedAs;
+      return;
+    }
+    room.value = joined;
+    nickname.value = joinedAs;
+    resetRoomState();
+    if (previous !== null) {
       // Not awaited: the old connection's goodbye has no bearing on the new one, and
       // a failure to say it is the server's to notice by the socket closing.
       void previous.leave();
     }
-    room.value = joined;
-    nickname.value = joinedAs;
+    listen(joined);
   }
 
   /** Leaves the room and forgets it. Does nothing when there is none. */
@@ -50,8 +252,73 @@ export const useGameStore = defineStore('game', () => {
     const held = room.value;
     room.value = null;
     nickname.value = null;
+    resetRoomState();
     if (held !== null) await held.leave();
   }
 
-  return { room, nickname, roomId, adoptRoom, leave };
+  /** The host asks to begin the game. */
+  function start(): void {
+    if (room.value !== null) startGame(room.value);
+  }
+
+  /**
+   * Tells the room this client has drawn a round's thumbnail.
+   *
+   * Sent once per round, and only for the round being played: a thumbnail that finished
+   * loading after its round was over says nothing about the current one.
+   *
+   * @param roundIndex - the round whose thumbnail was drawn
+   */
+  function acknowledgeThumbnail(roundIndex: number): void {
+    if (room.value === null || round.value?.roundIndex !== roundIndex) return;
+    if (acknowledgedRoundIndex.value === roundIndex) return;
+    acknowledgedRoundIndex.value = roundIndex;
+    sendThumbnailAcknowledgement(room.value, roundIndex);
+  }
+
+  /**
+   * Locks in a guess, once: nothing goes out while one is awaiting an answer or after the
+   * player has locked in.
+   *
+   * @param pick - the video and its channel, or the channel alone
+   */
+  function guess(pick: GuessPick): void {
+    if (room.value === null || guessSent.value || hasLockedIn.value) return;
+    guessRejection.value = null;
+    guessSent.value = true;
+    sendGuess(room.value, pick);
+  }
+
+  /** The host asks to move on from a reveal. */
+  function next(): void {
+    if (room.value !== null) requestNextRound(room.value);
+  }
+
+  return {
+    room,
+    nickname,
+    roomId,
+    sessionId,
+    phase,
+    hostSessionId,
+    isHost,
+    settings,
+    importId,
+    players,
+    round,
+    roundEndsAt,
+    lockedPicks,
+    hasLockedIn,
+    awaitingLockIn,
+    guessRejection,
+    reveal,
+    standings,
+    connectionLost,
+    adoptRoom,
+    leave,
+    start,
+    acknowledgeThumbnail,
+    guess,
+    next,
+  };
 });

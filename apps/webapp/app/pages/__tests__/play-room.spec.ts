@@ -1,0 +1,274 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { GameMode, RoomPhase } from '@tubeguessr/core/games/enums';
+import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
+import { heads, mountOptions, route, stubAutoImports } from '~/components/__tests__/harness';
+import { usePlaylistImport } from '~/composables/usePlaylistImport';
+import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
+import { stubBackend } from '~/services/__tests__/stubBackend';
+import { useAuthStore } from '~/stores/auth';
+import { useGameStore } from '~/stores/game';
+import { fakeGameRoom } from '~/test/fakeGameRoom';
+import type { FakeGameRoom } from '~/test/fakeGameRoom';
+import type { YouTubeIframeApi } from '~/types';
+import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
+import RoomPage from '../play/[roomId].vue';
+
+const fetchers = vi.hoisted(() => ({ createGame: vi.fn(), joinGame: vi.fn() }));
+// Only the two calls that open a connection are faked; listening and sending run for real
+// against the fake room.
+vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/fetchers/game.fetchers')>()),
+  ...fetchers,
+}));
+
+const SELF = 'session-self';
+const THUMBNAIL_URL = 'https://i.ytimg.com/vi/secretVideoId/maxresdefault.jpg';
+
+type YouTubeWindow = Window & { YT?: YouTubeIframeApi };
+
+/** An `Image` that loads as soon as it is given a source. */
+class LoadingImage {
+  public onload: (() => void) | null = null;
+  public onerror: (() => void) | null = null;
+  public naturalWidth = 1280;
+  public naturalHeight = 720;
+  public set src(_value: string) {
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
+/**
+ * The room page, through its real composables, stores and organisms, against a fake room
+ * for the game server and a model of the backend for the import's videos.
+ */
+describe('play/[roomId].vue', () => {
+  let importId: string;
+
+  /** A room the store already holds, as `/play/new` leaves it, with the import set. */
+  function heldRoom(): FakeGameRoom {
+    const fake = fakeGameRoom('room-1', SELF);
+    useGameStore().adoptRoom(fake.room, 'Ada');
+    fake.changeState((state) => {
+      state.importId = importId;
+    });
+    return fake;
+  }
+
+  function mountPage() {
+    return mount(RoomPage, { global: mountOptions() });
+  }
+
+  beforeEach(async () => {
+    stubAutoImports();
+    vi.stubGlobal('Image', LoadingImage);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    (window as YouTubeWindow).YT = {
+      Player: vi.fn(function player() {
+        return { destroy: vi.fn() };
+      }),
+    } as unknown as YouTubeIframeApi;
+    setActivePinia(createPinia());
+    const backend = stubBackend();
+    backend.putPlaylist('PLworldplaylist1', [
+      makePlaylistVideoJSON({ videoId: 'sky', title: 'Why is the sky blue?', channelId: 'c-1', channelTitle: 'Science' }),
+      makePlaylistVideoJSON({ videoId: 'sea', title: 'Why is the sea salty?', channelId: 'c-2', channelTitle: 'Ocean' }),
+    ]);
+    useAuthStore().adoptTransport(backend.client);
+    const importer = usePlaylistImport();
+    await importer.importPlaylist('PLworldplaylist1');
+    importId = importer.playlistImport.value?.id ?? '';
+    route.params = { roomId: 'room-1' };
+    fetchers.joinGame.mockReset();
+  });
+
+  afterEach(() => {
+    delete (window as YouTubeWindow).YT;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('sets a page title', () => {
+    mountPage();
+
+    expect(heads).toContainEqual({ title: 'game.room.title' });
+  });
+
+  describe('arriving by link', () => {
+    it('asks for a nickname and joins the room under it', async () => {
+      const fake = fakeGameRoom('room-1', SELF);
+      fetchers.joinGame.mockResolvedValue(fake.room);
+      const wrapper = mountPage();
+      expect(wrapper.find('#room-nickname').exists()).toBe(true);
+
+      await wrapper.find('#room-nickname').setValue('Grace');
+      await wrapper.find('form').trigger('submit');
+      await flushPromises();
+      fake.changeState(() => undefined);
+      await flushPromises();
+
+      expect(fetchers.joinGame).toHaveBeenCalledWith('ws://game.test', 'room-1', 'Grace');
+      expect(wrapper.find('#room-nickname').exists()).toBe(false);
+      expect(wrapper.text()).toContain('game.lobby.title');
+    });
+
+    it('says why the room refused, for a full room', async () => {
+      fetchers.joinGame.mockRejectedValue(new GameServerRefusal(GameRefusalReason.RoomFull));
+      const wrapper = mountPage();
+
+      await wrapper.find('#room-nickname').setValue('Grace');
+      await wrapper.find('form').trigger('submit');
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('game.errors.roomFull');
+      expect(wrapper.find('#room-nickname').exists()).toBe(true);
+    });
+
+    it('does not send a blank nickname', async () => {
+      const wrapper = mountPage();
+
+      await wrapper.find('#room-nickname').setValue('   ');
+      await wrapper.find('form').trigger('submit');
+
+      expect(fetchers.joinGame).not.toHaveBeenCalled();
+    });
+  });
+
+  it('uses the connection the store already holds rather than joining again', async () => {
+    heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(fetchers.joinGame).not.toHaveBeenCalled();
+    expect(wrapper.find('#room-nickname').exists()).toBe(false);
+    expect(wrapper.text()).toContain('game.lobby.title');
+    expect(wrapper.text()).toContain('http://localhost:3001/play/room-1');
+  });
+
+  it('lets the host start the game', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('[data-start-game]').trigger('click');
+
+    expect(fake.sent).toEqual([{ type: GameClientMessage.Start, message: undefined }]);
+  });
+
+  it('draws the round, acknowledges it with its round, and guesses the picked video', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+    await flushPromises();
+    expect(wrapper.find('canvas').exists()).toBe(true);
+    expect(wrapper.html()).not.toContain('secretVideoId');
+    expect(fake.sent).toEqual([
+      { type: GameClientMessage.ThumbnailLoaded, message: { roundIndex: 1 } },
+    ]);
+
+    fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: Date.now() + 30_000 });
+    await flushPromises();
+    await wrapper.find('#video-search').setValue('salty');
+    await wrapper.find('[data-search-result]').trigger('click');
+    await wrapper.find('[data-lock-in]').trigger('click');
+
+    expect(fake.sent.at(-1)).toEqual({
+      type: GameClientMessage.Guess,
+      message: { videoId: 'sea', channelId: 'c-2' },
+    });
+  });
+
+  it('does not let a player guess before the round timer starts', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+    await flushPromises();
+
+    expect((wrapper.find('#video-search').element as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('offers the channel list in guess-the-channel mode', async () => {
+    const fake = heldRoom();
+    fake.changeState((state) => {
+      state.settings.mode = GameMode.GuessTheChannel;
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+    fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: Date.now() + 30_000 });
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-search-result]').map((result) => result.text())).toEqual(['Ocean', 'Science']);
+  });
+
+  it('shows the reveal with the official player, and the standings at the end', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+    const hit = {
+      basePoints: 5000, speedBonus: 0, total: 5000, channelCorrect: true, videoCorrect: true,
+    };
+
+    fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+    fake.deliver(GameServerMessage.RoundReveal, {
+      answer: makePlaylistVideoJSON({ videoId: 'sky', title: 'Why is the sky blue?', channelId: 'c-1' }),
+      scores: { [SELF]: hit },
+      picks: { [SELF]: 'sky' },
+      channelPicks: { [SELF]: 'c-1' },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Why is the sky blue?');
+    expect(wrapper.text()).toContain('game.reveal.points|{"points":5000}');
+    expect((window as YouTubeWindow).YT?.Player).toHaveBeenCalled();
+
+    await wrapper.find('[data-next-round]').trigger('click');
+    expect(fake.sent.at(-1)).toEqual({ type: GameClientMessage.Next, message: undefined });
+
+    fake.deliver(GameServerMessage.GameFinished, { standings: [{ sessionId: SELF, nickname: 'Ada', score: 5000 }] });
+    await flushPromises();
+
+    expect(wrapper.find('[data-standing-row]').text()).toContain('Ada');
+  });
+
+  it('waits quietly for the next round when it arrives during a reveal', async () => {
+    const fake = heldRoom();
+    fake.changeState((state) => {
+      state.phase = RoomPhase.Reveal;
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('game.room.waitingForNextRound');
+  });
+
+  it('says when the connection is lost', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    fake.drop();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('game.room.connectionLost');
+  });
+
+  it('leaves the room when the page goes away', async () => {
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(fake.leave).toHaveBeenCalledTimes(1);
+    expect(useGameStore().room).toBeNull();
+  });
+});

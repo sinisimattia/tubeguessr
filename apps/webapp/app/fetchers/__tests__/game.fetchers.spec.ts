@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameMode, GuessVisibility } from '@tubeguessr/core/games/enums';
+import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { defaultGameSettings } from '@tubeguessr/core/games/policies';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
-import { GameRefusalReason } from '~/types';
+import { fakeGameRoom } from '~/test/fakeGameRoom';
+import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
+import type { GameRoomListener } from '~/types';
 
 const IMPORT_ID = 'import-1' as PlaylistImportId;
 const GONE_IMPORT_ID = 'gone' as PlaylistImportId;
@@ -46,7 +48,15 @@ vi.mock('colyseus.js', () => {
 
 // Imported after the mock is registered, which `vi.mock` hoisting guarantees.
 const { MatchMakeError, ServerError } = await import('colyseus.js');
-const { createGame, joinGame } = await import('../game.fetchers');
+const {
+  acknowledgeThumbnail,
+  createGame,
+  joinGame,
+  listenToRoom,
+  requestNextRound,
+  sendGuess,
+  startGame,
+} = await import('../game.fetchers');
 const { GameServerRefusal } = await import('../GameServerRefusal');
 
 describe('game fetchers', () => {
@@ -111,6 +121,125 @@ describe('game fetchers', () => {
 
       await expect(joinGame('ws://game.test', 'room-9', ''))
         .rejects.toMatchObject({ reason: GameRefusalReason.InvalidNickname });
+    });
+  });
+
+  describe('listenToRoom', () => {
+    function recordingListener(): { listener: GameRoomListener; heard: [string, unknown][] } {
+      const heard: [string, unknown][] = [];
+      const record = (name: string) => (value?: unknown) => {
+        heard.push([name, value]);
+      };
+      return {
+        heard,
+        listener: {
+          snapshot: record('snapshot'),
+          roundStart: record('roundStart'),
+          roundTimer: record('roundTimer'),
+          guessLocked: record('guessLocked'),
+          guessRejected: record('guessRejected'),
+          roundReveal: record('roundReveal'),
+          gameFinished: record('gameFinished'),
+          left: record('left'),
+        },
+      };
+    }
+
+    it('passes each server message to its own handler', () => {
+      const fake = fakeGameRoom();
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: 'u' });
+      fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: 5 });
+      fake.deliver(GameServerMessage.GuessLocked, { sessionId: 's' });
+      fake.deliver(GameServerMessage.GuessRejected, { reason: 'unknown_video' });
+      fake.deliver(GameServerMessage.GameFinished, { standings: [] });
+
+      expect(heard).toEqual([
+        ['roundStart', { roundIndex: 1, thumbnailUrl: 'u' }],
+        ['roundTimer', { roundEndsAt: 5 }],
+        ['guessLocked', { sessionId: 's' }],
+        ['guessRejected', { reason: 'unknown_video' }],
+        ['gameFinished', { standings: [] }],
+      ]);
+    });
+
+    it('reads the live state into plain data, players oldest first', () => {
+      const fake = fakeGameRoom('room-1', 'session-self');
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Round;
+        state.roundIndex = 2;
+        state.roundEndsAt = 42;
+        state.players.set('session-early', {
+          nickname: 'Early', score: 10, hasLockedIn: true, connectedAt: 0,
+        });
+      });
+
+      expect(heard).toEqual([['snapshot', {
+        phase: RoomPhase.Round,
+        hostSessionId: 'session-self',
+        roundIndex: 2,
+        roundEndsAt: 42,
+        importId: 'import-1',
+        settings: { mode: 'regular', roundCount: 3, roundTimerSeconds: 30, guessVisibility: 'end_of_round' },
+        players: [
+          { sessionId: 'session-early', nickname: 'Early', score: 10, hasLockedIn: true, connectedAt: 0 },
+          { sessionId: 'session-self', nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1 },
+        ],
+      }]]);
+    });
+
+    it('reads an empty import id as none', () => {
+      const fake = fakeGameRoom();
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+
+      fake.changeState((state) => {
+        state.importId = '';
+      });
+
+      expect(heard[0]?.[1]).toMatchObject({ importId: null });
+    });
+
+    it('reports the connection closing', () => {
+      const fake = fakeGameRoom();
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+
+      fake.drop();
+
+      expect(heard).toEqual([['left', undefined]]);
+    });
+  });
+
+  describe('sending', () => {
+    it('sends each client message under its name with its payload', () => {
+      const fake = fakeGameRoom();
+
+      startGame(fake.room);
+      acknowledgeThumbnail(fake.room, 3);
+      sendGuess(fake.room, { videoId: null, channelId: 'channel-1' });
+      requestNextRound(fake.room);
+
+      expect(fake.sent).toEqual([
+        { type: GameClientMessage.Start, message: undefined },
+        { type: GameClientMessage.ThumbnailLoaded, message: { roundIndex: 3 } },
+        { type: GameClientMessage.Guess, message: { videoId: null, channelId: 'channel-1' } },
+        { type: GameClientMessage.Next, message: undefined },
+      ]);
+    });
+
+    it('sends only the two guess fields, whatever else the pick object carries', () => {
+      const fake = fakeGameRoom();
+      const pick = { videoId: 'v', channelId: 'c', title: 'leak' };
+
+      sendGuess(fake.room, pick);
+
+      expect(fake.sent[0]?.message).toEqual({ videoId: 'v', channelId: 'c' });
     });
   });
 });

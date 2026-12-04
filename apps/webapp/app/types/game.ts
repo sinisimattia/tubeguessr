@@ -33,6 +33,12 @@ export enum GameServerErrorCode {
   Unavailable = 4503,
   /** Anything the game server did not foresee. */
   Unexpected = 4500,
+  /**
+   * Colyseus's own matchmaking code for a room that cannot be joined by id: it does not
+   * exist, it has been disposed, or it is locked because it is full. Not in the game
+   * server's table; the message tells the cases apart.
+   */
+  RoomUnavailable = 4212,
 }
 
 /**
@@ -52,6 +58,10 @@ export enum GameRefusalReason {
   ChannelModeNeedsSeveralChannels = 'channelModeNeedsSeveralChannels',
   /** The nickname has nothing visible in it. */
   InvalidNickname = 'invalidNickname',
+  /** The room the link names does not exist, or no longer does. */
+  RoomNotFound = 'roomNotFound',
+  /** The room has as many players as it admits. */
+  RoomFull = 'roomFull',
   /** The game server, or the backend behind it, could not be reached. */
   Unavailable = 'unavailable',
   /** Anything else. */
@@ -72,6 +82,8 @@ export enum PlaylistImportFailure {
   Unavailable = 'unavailable',
   /** This client has imported too many playlists for now. */
   RateLimited = 'rateLimited',
+  /** The import read back is missing or has expired. */
+  NotFound = 'notFound',
   /** Anything else. */
   Unexpected = 'unexpected',
 }

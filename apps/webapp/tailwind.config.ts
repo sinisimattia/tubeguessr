@@ -121,9 +121,13 @@ export default {
         // Centering region for a full-page form: viewport minus header/footer chrome
         // (AuthTemplate).
         'screen-offset': 'calc(100vh - 10rem)',
+        // YouTube's minimum embedded-player viewport (RFC-0001 §3), for AppYouTubePlayer.
+        player: '200px',
       },
       minWidth: {
         touch: '44px',
+        // YouTube's minimum embedded-player viewport (RFC-0001 §3), for AppYouTubePlayer.
+        player: '200px',
       },
     },
   },
