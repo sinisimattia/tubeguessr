@@ -9,6 +9,7 @@
 | Limited / free scrub | **FAIL** (Chromium) | A single `seekTo` re-shows the full title overlay for ~3–5 s. |
 | Seek by reload (`loadVideoById` with `startSeconds`) | **FAIL** (Chromium) | Same overlay as a seek. |
 | Smaller player (356×200, near the 200 px minimum) | **FAIL** (Chromium) | Overlay still shown, title truncated but readable. |
+| Privacy-enhanced host (`youtube-nocookie.com`) | **FAIL** (Chromium) | Same overlay as the normal host. |
 | End guard, hover, pause, background tab, sound without a fresh click, Firefox/Safari, mobile | **Not run** | Stopped once the core round failed; these only matter if the round design survives. |
 
 **Conclusion:** with the official embed and our required settings (`controls=0`, muted, autoplay), YouTube shows the title and channel for several seconds **every time playback starts or jumps**. That is "visible during normal, untouched playback", the design doc's FAIL threshold. It hits the core round, not just one mode, so per §8 the round design goes back for discussion before anything else is built.
@@ -33,3 +34,4 @@ The built-in pane is Chromium inside Electron, not desktop Chrome. Before re-des
 | plain, 356×200 | 4,090 ms | visible at ~0.5 s and ~2.5 s |
 | micro-loop (1 s) | 847 ms | visible continuously; `BUFFERING` ~300 ms on each of 24 seeks |
 | limited scrub, one seek 60→72 s | — | visible immediately and at ~3 s; gone by ~8 s |
+| plain, privacy-enhanced host (`youtube-nocookie.com`) | — | same overlay, visible at ~2 s and ~4 s |
