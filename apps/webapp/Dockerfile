@@ -36,6 +36,11 @@ EXPOSE 3001
 # them — and the running app is deliberately not a sixth: in dev exactly as in production,
 # it resolves through `exports` into `dist`. This keeps that promise instead of adding a
 # Vite alias that would make dev and prod resolve core differently.
+# Building `dist` is half of it. `dist` is CommonJS, and Vite's dev server does not
+# pre-bundle a linked workspace package by itself, so it would hand those files to the
+# browser untouched and no page would hydrate. `nuxt.config.ts`'s `vite.optimizeDeps.include`
+# lists every core subpath, read off core's `exports`, so they are converted on the way
+# while still resolving into `dist`; `app/test/nuxt-config.spec.ts` keeps that list whole.
 CMD ["sh", "-lc", "npx nx build core && npm run dev -w apps/webapp -- --host 0.0.0.0"]
 
 # --- build: produce the self-contained Nitro output at apps/webapp/.output ---

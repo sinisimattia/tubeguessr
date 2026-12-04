@@ -1,4 +1,14 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import corePackage from '../../libs/core/package.json';
+
+// Every `@tubeguessr/core` subpath the application can import, read off core's own
+// `exports` map so a subpath core adds is on the list without anyone editing it. The
+// `testing` subpaths are left out: they are for specs, which the runner resolves itself,
+// and pre-bundling them would drag the conformance suites into the dev server.
+const coreApplicationSubpaths = Object.keys(corePackage.exports)
+  .filter((subpath) => !subpath.endsWith('/testing'))
+  .map((subpath) => subpath.replace(/^\./, '@tubeguessr/core'));
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
 
@@ -113,7 +123,25 @@ export default defineNuxtConfig({
   // component can use `$font-family-logo` or `@include truncate` without importing them.
   // `@use` is not additive the way the old `@import` was: without this, each block would
   // need its own `@use` line and forgetting one is a build error, not a silent miss.
+  //
+  // `optimizeDeps.include` is what makes the dev server usable at all. `@tubeguessr/core`
+  // is CommonJS, and it is a linked workspace package, which Vite does not pre-bundle on
+  // its own: it would serve `libs/core/dist/*.js` to the browser untouched, the browser
+  // finds no named exports in a CommonJS file, and no page hydrates. Pre-bundled, each
+  // subpath still resolves through core's `exports` map into `dist`, as in production —
+  // it is converted to ESM on the way, which `nuxt build` does on its own. The other three
+  // are CommonJS-or-late-discovered dependencies Vite would otherwise find mid-session
+  // and answer with a full page reload. `app/test/nuxt-config.spec.ts` checks the core
+  // list against `libs/core/package.json`.
   vite: {
+    optimizeDeps: {
+      include: [
+        ...coreApplicationSubpaths,
+        'colyseus.js',
+        'minisearch',
+        '@simplewebauthn/browser',
+      ],
+    },
     css: {
       preprocessorOptions: {
         scss: {

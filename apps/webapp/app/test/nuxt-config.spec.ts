@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import corePackageJson from '../../../../libs/core/package.json';
 
 /**
  * The module list `nuxt.config.ts` declares.
@@ -30,6 +31,12 @@ interface ConfigShape {
   components?: { path: string }[];
   routeRules?: Record<string, { ssr?: boolean; headers?: Record<string, string> }>;
   runtimeConfig?: { public?: { gameServerUrl?: string } };
+  vite?: { optimizeDeps?: { include?: string[] } };
+}
+
+/** The part of `libs/core/package.json` this spec reads. */
+interface CorePackageShape {
+  exports: Record<string, unknown>;
 }
 
 /**
@@ -104,5 +111,22 @@ describe('nuxt.config.ts', () => {
   // here, and an absent key is not an error anywhere until a host presses create.
   it('exposes the game server\'s address as public runtime config', () => {
     expect(config.runtimeConfig?.public?.gameServerUrl).toMatch(/^wss?:\/\//);
+  });
+
+  // `@tubeguessr/core` is CommonJS, and it is a linked workspace package, which Vite's
+  // dev server does not pre-bundle on its own: it serves `dist/*.js` to the browser
+  // as-is, the browser finds no named exports in a CommonJS file, and the page never
+  // hydrates. Nothing but a running dev server shows it — `nuxt build` converts
+  // CommonJS itself, and this runner reads core through Node. Every subpath the
+  // application can import has to be on the pre-bundle list, so the list is checked
+  // against core's own `exports` map rather than a copy of it.
+  it('pre-bundles every application subpath core exports, so the dev server can serve it', () => {
+    const corePackage: CorePackageShape = corePackageJson;
+    const applicationSubpaths = Object.keys(corePackage.exports)
+      .filter((subpath) => !subpath.endsWith('/testing'))
+      .map((subpath) => subpath.replace(/^\./, '@tubeguessr/core'));
+
+    expect(applicationSubpaths.length).toBeGreaterThan(0);
+    expect(config.vite?.optimizeDeps?.include).toEqual(expect.arrayContaining(applicationSubpaths));
   });
 });
