@@ -24,14 +24,11 @@ footer. Status is as of 2026-12-04.
 | Per-client limit on API quota spend | `apps/backend/src/throttling/throttling.config.ts` (`playlistImport` bucket) | Met |
 | Quota not exhausted by the deployment as a whole | `apps/backend/src/playlist-imports/playlist-imports.service.ts` (`DEFAULT_PLAYLIST_IMPORT_DAILY_LIMIT`, `PLAYLIST_IMPORT_DAILY_LIMIT`) | Met for the default 10,000-unit quota |
 | Link to YouTube's Terms of Service | `apps/webapp/app/components/organisms/AppFooter.vue` and `apps/webapp/app/pages/terms.vue` | Met |
-| Privacy policy, and a statement that the app uses YouTube API Services | `apps/webapp/app/pages/privacy.vue`, linked from the footer, links Google's Privacy Policy | Met, copy needs the owner's review |
+| Privacy policy, and a statement that the app uses YouTube API Services | `apps/webapp/app/pages/privacy.vue`, linked from the footer, links Google's Privacy Policy | Met, copy approved by the owner on 2026-12-04 |
 | YouTube branding shown | The play-button mark in `apps/webapp/app/components/atoms/AppYouTubeCredit.vue` | Met |
 
 ## Before the public launch
 
-- The owner reads and approves the copy on `/terms` and `/privacy` (keys under `legal.*` in
-  `apps/webapp/app/locales/en.json`), then removes the draft notice (`legal.reviewNotice`) from both
-  pages. The copy is a plain description of what the app does, not legal advice.
 - Re-check this page against the current YouTube API Services Developer Policies; the RFC records the
   date it last did.
 - If the app starts storing anything new about players (accounts in gameplay, saved nicknames,

@@ -33,4 +33,17 @@ describe('legal pages', () => {
     expect(wrapper.text()).toContain('legal.privacy.reconnection');
     expect(wrapper.text()).toContain('legal.privacy.roomAddress');
   });
+
+  it('privacy names who runs the service and how to reach them, as a mail link', () => {
+    const wrapper = mount(PrivacyPage, { global: mountOptions() });
+
+    expect(wrapper.text()).toContain('legal.privacy.operator');
+    expect(wrapper.find('a[href="mailto:mattia@snisni.it"]').exists()).toBe(true);
+  });
+
+  it('shows neither page as a draft: the owner approved the copy', () => {
+    for (const page of [PrivacyPage, TermsPage]) {
+      expect(mount(page, { global: mountOptions() }).text()).not.toContain('legal.reviewNotice');
+    }
+  });
 });

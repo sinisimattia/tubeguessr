@@ -9,7 +9,6 @@ useHead({ title: t('legal.terms.title') });
     <AppSection size="xl">
       <AppStack gap="lg">
         <AppHeading as="h1" size="xl">{{ t('legal.terms.title') }}</AppHeading>
-        <AppAlert variant="warning">{{ t('legal.reviewNotice') }}</AppAlert>
         <AppText size="base">{{ t('legal.terms.intro') }}</AppText>
 
         <AppStack gap="sm">

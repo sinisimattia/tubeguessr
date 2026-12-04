@@ -1,6 +1,9 @@
 <script setup lang="ts">
 const { t } = useI18n();
 
+/** Where questions about this page and about a player's data go. */
+const CONTACT_ADDRESS = 'mattia@snisni.it';
+
 useHead({ title: t('legal.privacy.title') });
 </script>
 
@@ -9,8 +12,13 @@ useHead({ title: t('legal.privacy.title') });
     <AppSection size="xl">
       <AppStack gap="lg">
         <AppHeading as="h1" size="xl">{{ t('legal.privacy.title') }}</AppHeading>
-        <AppAlert variant="warning">{{ t('legal.reviewNotice') }}</AppAlert>
         <AppText size="base">{{ t('legal.privacy.intro') }}</AppText>
+
+        <AppStack gap="sm">
+          <AppHeading as="h2" size="md">{{ t('legal.privacy.operatorHeading') }}</AppHeading>
+          <AppText size="base">{{ t('legal.privacy.operator') }}</AppText>
+          <AppLink :href="`mailto:${CONTACT_ADDRESS}`">{{ CONTACT_ADDRESS }}</AppLink>
+        </AppStack>
 
         <AppStack gap="sm">
           <AppHeading as="h2" size="md">{{ t('legal.privacy.youtubeHeading') }}</AppHeading>

@@ -32,11 +32,12 @@ Status is as of 2026-12-04.
   (`PLAYLIST_IMPORT_DAILY_LIMIT`, default 400) is sized to it. If Google grants more after its
   compliance audit, raise the cap with it.
 
-## The owner decides these
+## Decided by the owner
 
-- **Privacy and terms copy.** `/privacy` and `/terms` describe what the app does as of the
-  date on them. A draft notice stays on both until the owner approves the copy and removes
-  `legal.reviewNotice`. What the copy cannot supply on its own:
-  - who runs the service and how to contact them, which a privacy policy needs;
-  - how long the security audit log keeps entries. Today it keeps them indefinitely,
-    including the address digest written when an import is refused.
+- **Privacy and terms copy:** approved on 2026-12-04, and the draft notice is gone. The
+  privacy page names the operator and a contact address.
+- **Audit log retention:** 90 days, enforced in the database
+  ([ADR-0016](../adrs/0016-audit-entries-are-kept-for-90-days.md)).
+
+Any change to what the app stores about players (accounts in gameplay, saved nicknames,
+analytics) updates `/privacy` in the same change.

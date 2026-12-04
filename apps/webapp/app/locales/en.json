@@ -133,7 +133,6 @@
     }
   },
   "legal": {
-    "reviewNotice": "Draft: this page describes what the app does today and has not yet been reviewed by the owner. It is not legal advice and must be reviewed before the public launch.",
     "updated": "Last updated: 4 December 2026.",
     "links": {
       "youtubeTerms": "YouTube Terms of Service",
@@ -157,6 +156,8 @@
     "privacy": {
       "title": "Privacy policy",
       "intro": "This page lists what tubeguessr stores about you and where, as the app works today.",
+    "operatorHeading": "Who runs tubeguessr",
+    "operator": "tubeguessr is run by Mattia Sinisi, who decides what it stores and why. Write to this address with any question about this page, or to ask about data the game holds about you:",
       "youtubeHeading": "YouTube and Google",
       "youtubeApi": "tubeguessr uses YouTube API Services. Content shown in the game, including thumbnails, is loaded from YouTube, and the video shown at the end of a round is played in YouTube's own embedded player, so YouTube and Google receive your request details when those load. The player's script is always loaded from www.youtube.com, and YouTube's player can set or read cookies and similar identifiers on your device. For videos YouTube marks as made for kids, the privacy-enhanced player host is used, which sets no tracking cookies until you play the video. Google's handling of that data is described in the Google Privacy Policy.",
       "storedHeading": "What tubeguessr stores",
@@ -164,12 +165,12 @@
       "nickname": "Your nickname is shown to the other players in your room and kept in the game server's memory while the room exists. It is not written to a database.",
     "reconnection": "While you are in a room, your browser tab keeps the room's reconnection token and your nickname in its session storage, so a reload or a dropped connection puts you back in the game as the same player. Nothing else reads it, it is removed when you leave the room, and the browser deletes it when the tab is closed.",
       "playlists": "When a host imports a YouTube playlist, the video titles, channel names and thumbnail links returned by the YouTube Data API are stored in a database and deleted after 30 days.",
-      "address": "To limit how many playlists one client can import, the server counts requests by the client's IP address. The address is stored as a one-way digest in a rate-limit counter, and the counter can outlive the limit window. The digest is not anonymous, because an IP address can be guessed and checked against it. Every time a client is blocked, an entry containing the digest is written to the security audit log, which is append-only and keeps entries.",
+      "address": "To limit how many playlists one client can import, the server counts requests by the client's IP address. The address is stored as a one-way digest in a rate-limit counter, and the counter can outlive the limit window. The digest is not anonymous, because an IP address can be guessed and checked against it. Every time a client is blocked, an entry containing the digest is written to the security audit log. Nothing can change audit entries, and they are deleted after 90 days.",
     "roomAddress": "To limit how many games one client can create, the game server also counts room creations by IP address. These counts are kept only in the game server's memory, for about an hour, and are lost when it restarts.",
       "accountsHeading": "Accounts",
       "accounts": "The app includes sign-in and account features, but playing does not use them. If you create an account, your email address and display name are stored to run it, and signing in sets a cookie named refreshCredential that keeps you signed in.",
       "rightsHeading": "Your choices",
-      "rights": "Playing as a guest stores no personal profile, so there is no profile to export or delete. The address digest in the rate-limit counter, and the audit log entries written when a client is blocked, are kept by the server and are not removed on request. Imported playlist data expires on its own."
+      "rights": "Playing as a guest stores no personal profile, so there is no profile to export or delete. The address digest in the rate-limit counter, and the audit log entries written when a client is blocked, are not removed one by one on request; the audit entries are deleted after 90 days. Imported playlist data is deleted after 30 days."
     }
   },
   "common": {
