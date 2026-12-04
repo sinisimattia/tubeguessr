@@ -154,16 +154,16 @@
       "title": "Privacy policy",
       "intro": "This page lists what tubeguessr stores about you and where, as the app works today.",
       "youtubeHeading": "YouTube and Google",
-      "youtubeApi": "tubeguessr uses YouTube API Services. Content shown in the game, including thumbnails, is loaded from YouTube, and the video shown at the end of a round is played in YouTube's own embedded player, so YouTube and Google receive your request details when those load. For videos YouTube marks as made for kids, the privacy-enhanced player host is used. Google's handling of that data is described in the Google Privacy Policy.",
+      "youtubeApi": "tubeguessr uses YouTube API Services. Content shown in the game, including thumbnails, is loaded from YouTube, and the video shown at the end of a round is played in YouTube's own embedded player, so YouTube and Google receive your request details when those load. YouTube's player and its scripts can set or read cookies and similar identifiers on your device. For videos YouTube marks as made for kids, the privacy-enhanced player host is used so that it does not. Google's handling of that data is described in the Google Privacy Policy.",
       "storedHeading": "What tubeguessr stores",
       "noAccount": "Playing needs no account, and the game does not ask for your name or email address.",
       "nickname": "Your nickname is kept only in the memory of the game server while the room exists. It is not written to a database.",
       "playlists": "When a host imports a YouTube playlist, the video titles, channel names and thumbnail links returned by the YouTube Data API are stored in a database and deleted after 30 days.",
-      "address": "To limit how many playlists one client can import, the server counts requests by the client's IP address. The address is stored only as a hash, in a counter that is kept for the length of the limit window.",
+      "address": "To limit how many playlists one client can import, the server counts requests by the client's IP address. The address is stored as a one-way digest in a rate-limit counter. The digest is not anonymous, because an IP address can be guessed and checked against it. When a client is blocked, a record of the block that includes the digest may be kept longer than the counter, in the security audit log.",
       "accountsHeading": "Accounts",
-      "accounts": "The app includes sign-in and account features, but playing does not use them. If you create an account, your email address and display name are stored to run it.",
+      "accounts": "The app includes sign-in and account features, but playing does not use them. If you create an account, your email address and display name are stored to run it, and signing in sets a cookie named refreshCredential that keeps you signed in.",
       "rightsHeading": "Your choices",
-      "rights": "Because playing stores no personal profile, there is nothing to export or delete for a guest. Imported playlist data expires on its own."
+      "rights": "Playing as a guest stores no personal profile, so there is no profile to export or delete. The address digest described above, and any audit record of a block, are kept by the server and are not removed on request. Imported playlist data expires on its own."
     }
   },
   "common": {
