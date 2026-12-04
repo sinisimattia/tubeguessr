@@ -97,10 +97,13 @@ const revealRows = computed(() => (
 const roundCount = computed(() => settings.value?.roundCount ?? 0);
 const isLastRound = computed(() => (round.value?.roundIndex ?? 0) >= roundCount.value);
 
-/** Guessing is open while the round's timer runs and this player has not locked in. */
-const guessingClosed = computed(() => (
-  roundEndsAt.value === 0 || secondsLeft.value === 0 || hasLockedIn.value
-));
+/**
+ * Guessing is open from the round's timer until this player locks in.
+ *
+ * Not closed by the countdown reaching 0: that is this device's clock, which may run ahead
+ * of the server's, and the server refuses a late guess by its own clock anyway.
+ */
+const guessingClosed = computed(() => roundEndsAt.value === 0 || hasLockedIn.value);
 
 onBeforeUnmount(() => {
   void leaveRoom();

@@ -35,6 +35,26 @@ describe('loadYouTubeIframeApi', () => {
     await expect(second).resolves.toBe(api);
   });
 
+  it('rejects when the script cannot load, and tries afresh on the next call', async () => {
+    const appended: HTMLScriptElement[] = [];
+    vi.spyOn(document.head, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      appended.push(node as unknown as HTMLScriptElement);
+      return node;
+    });
+    const { loadYouTubeIframeApi } = await import('../loadYouTubeIframeApi');
+
+    const failing = loadYouTubeIframeApi();
+    appended[0]?.onerror?.(new Event('error'));
+
+    await expect(failing).rejects.toThrow();
+    const retry = loadYouTubeIframeApi();
+    expect(appended).toHaveLength(2);
+    const api = { Player: vi.fn() } as unknown as YouTubeIframeApi;
+    (window as YouTubeWindow).YT = api;
+    (window as YouTubeWindow).onYouTubeIframeAPIReady?.();
+    await expect(retry).resolves.toBe(api);
+  });
+
   it('uses an API that is already there', async () => {
     const api = { Player: vi.fn() } as unknown as YouTubeIframeApi;
     (window as YouTubeWindow).YT = api;

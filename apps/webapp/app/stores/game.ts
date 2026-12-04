@@ -22,6 +22,15 @@ import type {
 } from '~/types';
 
 /**
+ * How long a guess may go unanswered before the store stops waiting for it.
+ *
+ * A lock-in is confirmed within a patch (≤ 50 ms) and a refusal at once; the one guess the
+ * server answers with silence is one that arrived at or after the deadline. Without a limit
+ * the player would be left "locking in" until the reveal.
+ */
+export const GUESS_ANSWER_TIMEOUT_MILLISECONDS = 5_000;
+
+/**
  * The room this browser tab is connected to, and everything the room has said.
  *
  * A connection outlives the page that opened it: the host creates a room on `/play/new` and
@@ -80,6 +89,16 @@ export const useGameStore = defineStore('game', () => {
 
   /** Whether a guess has gone out this round with no answer yet. */
   const guessSent = ref(false);
+
+  /** The timer that gives up on an unanswered guess, or `null`. */
+  let guessTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  /** Stops waiting for the guess that is out, if any. */
+  function settleGuess(): void {
+    guessSent.value = false;
+    if (guessTimeout !== null) clearTimeout(guessTimeout);
+    guessTimeout = null;
+  }
 
   /** The round whose thumbnail this client has acknowledged, or 0. */
   const acknowledgedRoundIndex = ref(0);
@@ -165,7 +184,7 @@ export const useGameStore = defineStore('game', () => {
     reveal.value = null;
     finalStandings.value = null;
     guessRejection.value = null;
-    guessSent.value = false;
+    settleGuess();
     acknowledgedRoundIndex.value = 0;
     connectionLost.value = false;
   }
@@ -185,7 +204,7 @@ export const useGameStore = defineStore('game', () => {
         lockedPicks.value = {};
         reveal.value = null;
         guessRejection.value = null;
-        guessSent.value = false;
+        settleGuess();
       },
       roundTimer: (message) => {
         if (isHeld()) roundEndsAt.value = message.roundEndsAt;
@@ -200,14 +219,14 @@ export const useGameStore = defineStore('game', () => {
       guessRejected: (message) => {
         if (!isHeld()) return;
         guessRejection.value = message.reason;
-        guessSent.value = false;
+        settleGuess();
       },
       roundReveal: (message) => {
         if (!isHeld()) return;
         messagePhase.value = RoomPhase.Reveal;
         reveal.value = message;
         roundEndsAt.value = 0;
-        guessSent.value = false;
+        settleGuess();
       },
       gameFinished: (message) => {
         if (!isHeld()) return;
@@ -286,6 +305,7 @@ export const useGameStore = defineStore('game', () => {
     if (room.value === null || guessSent.value || hasLockedIn.value) return;
     guessRejection.value = null;
     guessSent.value = true;
+    guessTimeout = setTimeout(settleGuess, GUESS_ANSWER_TIMEOUT_MILLISECONDS);
     sendGuess(room.value, pick);
   }
 

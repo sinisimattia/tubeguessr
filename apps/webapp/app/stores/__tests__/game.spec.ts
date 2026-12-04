@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
-import { useGameStore } from '~/stores/game';
+import { GUESS_ANSWER_TIMEOUT_MILLISECONDS, useGameStore } from '~/stores/game';
 import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { FakeGameRoom } from '~/test/fakeGameRoom';
 import { GameClientMessage, GameServerMessage, GuessRejectionReason } from '~/types';
@@ -345,6 +345,26 @@ describe('game store', () => {
 
       expect(store.hasLockedIn).toBe(true);
       expect(store.awaitingLockIn).toBe(false);
+    });
+
+    it('stops waiting for a lock-in the server never confirms, so the player can try again', () => {
+      vi.useFakeTimers();
+      try {
+        const fake = adoptedRoom();
+        const store = useGameStore();
+        startRound(fake);
+        store.guess({ videoId: 'v-1', channelId: 'c-1' });
+        expect(store.awaitingLockIn).toBe(true);
+
+        // A guess at the deadline edge is ignored by the server without a word.
+        vi.advanceTimersByTime(GUESS_ANSWER_TIMEOUT_MILLISECONDS);
+
+        expect(store.awaitingLockIn).toBe(false);
+        store.guess({ videoId: 'v-2', channelId: 'c-1' });
+        expect(fake.sent).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('does not send a second guess while the first is out', () => {

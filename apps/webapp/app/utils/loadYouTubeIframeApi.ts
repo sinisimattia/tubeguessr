@@ -17,12 +17,13 @@ let loading: Promise<YouTubeIframeApi> | null = null;
  * before is still called. Browser-only: call it from a mounted component.
  *
  * @returns the API, once it is ready
+ * @throws {Error} (as a rejection) when the script cannot be loaded; the next call retries
  */
 export function loadYouTubeIframeApi(): Promise<YouTubeIframeApi> {
   const youTubeWindow = window as YouTubeWindow;
   if (typeof youTubeWindow.YT?.Player === 'function') return Promise.resolve(youTubeWindow.YT);
   if (loading !== null) return loading;
-  loading = new Promise<YouTubeIframeApi>((resolve) => {
+  loading = new Promise<YouTubeIframeApi>((resolve, reject) => {
     const previous = youTubeWindow.onYouTubeIframeAPIReady;
     youTubeWindow.onYouTubeIframeAPIReady = () => {
       previous?.();
@@ -31,6 +32,14 @@ export function loadYouTubeIframeApi(): Promise<YouTubeIframeApi> {
     const script = document.createElement('script');
     script.src = IFRAME_API_URL;
     script.async = true;
+    // A blocked or failed script must not leave every later caller waiting on this load:
+    // the cache is dropped, so the next player tries again.
+    script.onerror = () => {
+      loading = null;
+      youTubeWindow.onYouTubeIframeAPIReady = previous;
+      script.remove();
+      reject(new Error(`Could not load ${IFRAME_API_URL}`));
+    };
     document.head.appendChild(script);
   });
   return loading;

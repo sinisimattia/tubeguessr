@@ -166,6 +166,9 @@ describe('play/[roomId].vue', () => {
     await flushPromises();
     expect(wrapper.find('canvas').exists()).toBe(true);
     expect(wrapper.html()).not.toContain('secretVideoId');
+    // ADR-0014: no YouTube player during a round, only at the reveal.
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect((window as YouTubeWindow).YT?.Player).not.toHaveBeenCalled();
     expect(fake.sent).toEqual([
       { type: GameClientMessage.ThumbnailLoaded, message: { roundIndex: 1 } },
     ]);
@@ -176,6 +179,27 @@ describe('play/[roomId].vue', () => {
     await wrapper.find('[data-search-result]').trigger('click');
     await wrapper.find('[data-lock-in]').trigger('click');
 
+    expect(fake.sent.at(-1)).toEqual({
+      type: GameClientMessage.Guess,
+      message: { videoId: 'sea', channelId: 'c-2' },
+    });
+  });
+
+  it('keeps guessing open when this device\'s clock says the deadline has passed', async () => {
+    // A device clock running ahead must not lock an honest player out: the server, whose
+    // clock decides, refuses a late guess itself.
+    const fake = heldRoom();
+    const wrapper = mountPage();
+    await flushPromises();
+
+    fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+    fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: Date.now() - 60_000 });
+    await flushPromises();
+
+    expect((wrapper.find('#video-search').element as HTMLInputElement).disabled).toBe(false);
+    await wrapper.find('#video-search').setValue('salty');
+    await wrapper.find('[data-search-result]').trigger('click');
+    await wrapper.find('[data-lock-in]').trigger('click');
     expect(fake.sent.at(-1)).toEqual({
       type: GameClientMessage.Guess,
       message: { videoId: 'sea', channelId: 'c-2' },

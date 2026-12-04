@@ -79,6 +79,29 @@ describe('VideoSearch', () => {
     expect(wrapper.emitted('guess')).toEqual([[{ videoId: 'sea', channelId: 'c-ocean' }]]);
   });
 
+  it('forgets a pick that the current results no longer show', async () => {
+    const wrapper = mountSearch();
+    await wrapper.find('#video-search').setValue('sea');
+    await wrapper.find('[data-search-result]').trigger('click');
+
+    await wrapper.find('#video-search').setValue('kitchen');
+    await wrapper.find('[data-lock-in]').trigger('click');
+
+    expect(wrapper.emitted('guess')).toBeUndefined();
+    expect((wrapper.find('[data-lock-in]').element as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps a pick the results still show', async () => {
+    const wrapper = mountSearch();
+    await wrapper.find('#video-search').setValue('sea');
+    await wrapper.find('[data-search-result]').trigger('click');
+
+    await wrapper.find('#video-search').setValue('salty');
+    await wrapper.find('[data-lock-in]').trigger('click');
+
+    expect(wrapper.emitted('guess')).toEqual([[{ videoId: 'sea', channelId: 'c-ocean' }]]);
+  });
+
   it('cannot lock in before something is picked', async () => {
     const wrapper = mountSearch();
 

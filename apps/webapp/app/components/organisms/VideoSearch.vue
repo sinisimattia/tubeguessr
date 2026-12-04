@@ -96,6 +96,16 @@ const nothingFound = computed(() => (
   !isChannelMode.value && query.value.trim() !== '' && results.value.length === 0
 ));
 
+// A pick the results no longer show is dropped: Lock in must send what is on screen.
+watch(results, (visible) => {
+  const held = selected.value;
+  if (held === null) return;
+  const stillShown = visible.some((result) => (
+    result.pick.videoId === held.videoId && result.pick.channelId === held.channelId
+  ));
+  if (!stillShown) selected.value = null;
+});
+
 function isSelected(pick: GuessPick): boolean {
   return selected.value !== null
     && selected.value.videoId === pick.videoId
