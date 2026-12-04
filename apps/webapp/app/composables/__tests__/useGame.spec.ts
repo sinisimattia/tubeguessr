@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { defaultGameSettings } from '@tubeguessr/core/games/policies';
+import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
+import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
+import { useGame } from '~/composables/useGame';
+import { useGameStore } from '~/stores/game';
+import { stubNuxtAutoImports } from '~/test/stubNuxtAutoImports';
+import type { GameRoom } from '~/types';
+import { GameRefusalReason } from '~/types';
+
+const fetchers = vi.hoisted(() => ({
+  createGame: vi.fn(),
+  joinGame: vi.fn(),
+}));
+
+vi.mock('~/fetchers/game.fetchers', () => fetchers);
+
+const IMPORT_ID = 'import-1' as PlaylistImportId;
+const GONE_IMPORT_ID = 'gone' as PlaylistImportId;
+
+/** A room as far as the store and composable care: an id and a way out. */
+function fakeRoom(roomId: string): GameRoom {
+  return { roomId, leave: vi.fn().mockResolvedValue(1000) } as unknown as GameRoom;
+}
+
+describe('useGame', () => {
+  beforeEach(() => {
+    stubNuxtAutoImports();
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { gameServerUrl: 'ws://game.test' } }));
+    setActivePinia(createPinia());
+    fetchers.createGame.mockReset();
+    fetchers.joinGame.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts idle', () => {
+    const { pending, refusal } = useGame();
+
+    expect(pending.value).toBe(false);
+    expect(refusal.value).toBeNull();
+  });
+
+  describe('create', () => {
+    it('asks the configured game server for the room and returns its id', async () => {
+      fetchers.createGame.mockResolvedValue(fakeRoom('room-1'));
+      const settings = defaultGameSettings();
+      const { create } = useGame();
+
+      const roomId = await create(IMPORT_ID, settings, 'Ada');
+
+      expect(roomId).toBe('room-1');
+      expect(fetchers.createGame).toHaveBeenCalledWith('ws://game.test', IMPORT_ID, settings, 'Ada');
+    });
+
+    it('hands the room to the store, so the room page can use the open connection', async () => {
+      const room = fakeRoom('room-1');
+      fetchers.createGame.mockResolvedValue(room);
+      const { create } = useGame();
+
+      await create(IMPORT_ID, defaultGameSettings(), 'Ada');
+
+      expect(useGameStore().room).toBe(room);
+      expect(useGameStore().nickname).toBe('Ada');
+    });
+
+    it('is pending while the server answers', async () => {
+      fetchers.createGame.mockResolvedValue(fakeRoom('room-1'));
+      const { create, pending } = useGame();
+
+      const settled = create(IMPORT_ID, defaultGameSettings(), 'Ada');
+      expect(pending.value).toBe(true);
+      await settled;
+
+      expect(pending.value).toBe(false);
+    });
+
+    it('returns null and exposes the reason when the server refuses', async () => {
+      fetchers.createGame.mockRejectedValue(
+        new GameServerRefusal(GameRefusalReason.ImportNotFound),
+      );
+      const { create, refusal, pending } = useGame();
+
+      const roomId = await create(GONE_IMPORT_ID, defaultGameSettings(), 'Ada');
+
+      expect(roomId).toBeNull();
+      expect(refusal.value).toBe(GameRefusalReason.ImportNotFound);
+      expect(pending.value).toBe(false);
+      expect(useGameStore().room).toBeNull();
+    });
+
+    it('reads anything that is not a refusal as unexpected', async () => {
+      fetchers.createGame.mockRejectedValue(new Error('boom'));
+      const { create, refusal } = useGame();
+
+      expect(await create(IMPORT_ID, defaultGameSettings(), 'Ada')).toBeNull();
+      expect(refusal.value).toBe(GameRefusalReason.Unexpected);
+    });
+
+    it('clears an earlier refusal when it tries again', async () => {
+      fetchers.createGame.mockRejectedValueOnce(
+        new GameServerRefusal(GameRefusalReason.Unavailable),
+      );
+      fetchers.createGame.mockResolvedValueOnce(fakeRoom('room-1'));
+      const { create, refusal } = useGame();
+
+      await create(IMPORT_ID, defaultGameSettings(), 'Ada');
+      expect(refusal.value).toBe(GameRefusalReason.Unavailable);
+      await create(IMPORT_ID, defaultGameSettings(), 'Ada');
+
+      expect(refusal.value).toBeNull();
+    });
+  });
+
+  describe('join', () => {
+    it('joins by id, stores the room and returns the id', async () => {
+      const room = fakeRoom('room-9');
+      fetchers.joinGame.mockResolvedValue(room);
+      const { join } = useGame();
+
+      const roomId = await join('room-9', 'Grace');
+
+      expect(roomId).toBe('room-9');
+      expect(fetchers.joinGame).toHaveBeenCalledWith('ws://game.test', 'room-9', 'Grace');
+      expect(useGameStore().room).toBe(room);
+    });
+
+    it('returns null and exposes the reason when the server refuses', async () => {
+      fetchers.joinGame.mockRejectedValue(new GameServerRefusal(GameRefusalReason.InvalidNickname));
+      const { join, refusal } = useGame();
+
+      expect(await join('room-9', ' ')).toBeNull();
+      expect(refusal.value).toBe(GameRefusalReason.InvalidNickname);
+    });
+  });
+});

@@ -17,4 +17,5 @@ export { IdentityHttpService } from './identity.service';
 export { MfaHttpService } from './mfa.service';
 export { authorizationPathFor, OAuthHttpService } from './oauth.service';
 export { OrganizationHttpService } from './organization.service';
+export { PlaylistImportHttpService } from './playlistImport.service';
 export { UserHttpService } from './user.service';

@@ -29,6 +29,7 @@ interface ConfigShape {
   modules?: string[];
   components?: { path: string }[];
   routeRules?: Record<string, { ssr?: boolean; headers?: Record<string, string> }>;
+  runtimeConfig?: { public?: { gameServerUrl?: string } };
 }
 
 /**
@@ -96,5 +97,12 @@ describe('nuxt.config.ts', () => {
   // cover. Only the header is there for the first of them.
   it('serves the challenge page with a no-referrer policy as a header', () => {
     expect(config.routeRules?.['/mfa/challenge']?.headers?.['referrer-policy']).toBe('no-referrer');
+  });
+
+  // The browser connects to the game server directly, so its address has to be public
+  // runtime config: `NUXT_PUBLIC_GAME_SERVER_URL` can only override a key that exists
+  // here, and an absent key is not an error anywhere until a host presses create.
+  it('exposes the game server\'s address as public runtime config', () => {
+    expect(config.runtimeConfig?.public?.gameServerUrl).toMatch(/^wss?:\/\//);
   });
 });

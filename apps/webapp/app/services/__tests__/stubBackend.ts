@@ -34,6 +34,14 @@ import type {
   OrganizationJSON,
 } from '@tubeguessr/core/organizations/types';
 import { normalizeEmail } from '@tubeguessr/core/shared/policies';
+import { PlaylistImport, PlaylistVideo } from '@tubeguessr/core/playlists/entities';
+import { InvalidPlaylistLinkError } from '@tubeguessr/core/playlists/errors';
+import { parsePlaylistLink } from '@tubeguessr/core/playlists/policies';
+import type {
+  PlaylistImportId,
+  PlaylistImportJSON,
+  PlaylistVideoJSON,
+} from '@tubeguessr/core/playlists/types';
 import { User } from '@tubeguessr/core/users/entities';
 import { PlatformRole, UserStatus } from '@tubeguessr/core/users/enums';
 import { DisplayNameRequiredError } from '@tubeguessr/core/users/errors';
@@ -101,6 +109,9 @@ import type {
  * told it nothing.
  */
 const NO_CLIENT: ClientContext = { address: null, label: null };
+
+/** How long a playlist import is readable: thirty days, as the backend's is. */
+const PLAYLIST_IMPORT_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How long a session the stub opens lasts. A week, as the backend's does. */
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -279,6 +290,18 @@ export interface StubBackend {
   mfaVerifyBodies: () => readonly Record<string, unknown>[];
   /** How many challenges this world has minted and not yet seen spent. */
   liveChallenges: () => number;
+  /**
+   * Stands YouTube up for one playlist: importing a link that names `playlistId` yields
+   * exactly these videos.
+   *
+   * **Nothing is playable until a driver says so**, which is what the real backend's
+   * YouTube catalog answers for a playlist it has never heard of: no playable videos,
+   * and an import that would be empty is refused with a `422`.
+   *
+   * @param playlistId - the YouTube playlist ID a pasted link carries
+   * @param videos - the playable videos, in playlist order
+   */
+  putPlaylist: (playlistId: string, videos: readonly PlaylistVideoJSON[]) => void;
 }
 
 /** What {@link StubBackend.requireSecondFactor} takes. */
@@ -389,6 +412,11 @@ export function stubBackend(): StubBackend {
   const verifyBodies: Record<string, unknown>[] = [];
   /** Which providers this world's `/auth/oauth/providers` answers with. See `configureOAuthProviders`. */
   let availableProviders: readonly AuthProvider[] = [];
+
+  /** The playable videos YouTube would answer with, by playlist ID. See `putPlaylist`. */
+  const playlists = new Map<string, readonly PlaylistVideoJSON[]>();
+  /** The imports this world has stored, by id. */
+  const playlistImports = new Map<PlaylistImportId, PlaylistImportJSON>();
 
   let sequence = 0;
   /** The next id of a kind, in this store's own format. */
@@ -609,6 +637,50 @@ export function stubBackend(): StubBackend {
     }
 
     refuse(405, 'errors.http.bad_request');
+  };
+
+  /**
+   * `POST /playlist-imports` and `GET /playlist-imports/:id`, both public.
+   *
+   * The refusals are the backend's: a link that is not a playlist is a `400`, a playlist
+   * with nothing playable a `422`, an unknown id a `404`. Their bodies carry a translated
+   * `message` and **no `code`** — the controller maps core's errors itself, so the filter's
+   * domain-error table never sees them.
+   */
+  const playlistImportRoutes = (request: ApiRequest, tail: string): unknown => {
+    if (tail === '' && request.method === 'POST') {
+      const link = (request.body as { playlistLink?: unknown } | undefined)?.playlistLink;
+      if (typeof link !== 'string' || link === '') refuse(400, 'validation.IS_NOT_EMPTY');
+      let sourcePlaylistId: string;
+      try {
+        sourcePlaylistId = parsePlaylistLink(link);
+      } catch (error) {
+        if (error instanceof InvalidPlaylistLinkError) {
+          refuse(400, 'errors.playlist_imports.invalid_link');
+        }
+        throw error;
+      }
+      const videos = playlists.get(sourcePlaylistId) ?? [];
+      if (videos.length === 0) refuse(422, 'errors.playlist_imports.no_playable_videos');
+
+      const createdAt = new Date();
+      const stored = new PlaylistImport({
+        id: mint('PlaylistImport', (id) => playlistImports.has(id as PlaylistImportId)) as PlaylistImportId,
+        sourcePlaylistId,
+        createdAt,
+        expiresAt: new Date(createdAt.getTime() + PLAYLIST_IMPORT_LIFETIME_MS),
+        videos: videos.map((video) => PlaylistVideo.fromJSON(video)),
+      }).toJSON();
+      playlistImports.set(stored.id, stored);
+      return stored;
+    }
+    const idMatch = /^\/([^/]+)$/.exec(tail);
+    if (idMatch !== null && request.method === 'GET') {
+      const found = playlistImports.get(idMatch[1] as PlaylistImportId);
+      if (found === undefined) refuse(404, 'errors.playlist_imports.not_found');
+      return found;
+    }
+    return refuse(404, 'errors.http.not_found');
   };
 
   /**
@@ -1513,6 +1585,9 @@ export function stubBackend(): StubBackend {
     if (request.path.startsWith('/users')) {
       return userRoutes(request, request.path.slice('/users'.length)) as T;
     }
+    if (request.path.startsWith('/playlist-imports')) {
+      return playlistImportRoutes(request, request.path.slice('/playlist-imports'.length)) as T;
+    }
     if (request.path.startsWith('/organizations')) {
       return organizationRoutes(request, request.path.slice('/organizations'.length)) as T;
     }
@@ -1548,6 +1623,12 @@ export function stubBackend(): StubBackend {
 
     putMembership(seed: MembershipJSON): void {
       memberships.set(seed.id, Membership.fromJSON(seed).toJSON());
+    },
+
+    putPlaylist(playlistId: string, videos: readonly PlaylistVideoJSON[]): void {
+      // Through the entity, as every other `put*` is: what the backend emits is
+      // `entity.toJSON()`, never a stored row.
+      playlists.set(playlistId, videos.map((video) => PlaylistVideo.fromJSON(video).toJSON()));
     },
 
     putAuditEntry(seed: AuditEntryJSON): void {

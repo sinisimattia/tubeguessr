@@ -31,3 +31,14 @@ export const WithSelection: Story = {
 export const Disabled: Story = {
   args: { name: 'visibility', options: sampleOptions, modelValue: 'public', disabled: true },
 };
+
+export const WithDisabledOption: Story = {
+  args: {
+    name: 'visibility',
+    modelValue: 'public',
+    options: [
+      { value: 'public', label: 'Public', description: 'Anyone can see this' },
+      { value: 'private', label: 'Private', description: 'Not available right now', disabled: true },
+    ],
+  },
+};

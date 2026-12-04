@@ -5,6 +5,7 @@ import { useAudit } from '~/composables/useAudit';
 import { useAuth } from '~/composables/useAuth';
 import { useCan } from '~/composables/useCan';
 import { useCurrentUser } from '~/composables/useCurrentUser';
+import { useGame } from '~/composables/useGame';
 import { useGrants } from '~/composables/useGrants';
 import { useIdentities } from '~/composables/useIdentities';
 import { useInvitations } from '~/composables/useInvitations';
@@ -15,6 +16,7 @@ import { useOAuthProviders } from '~/composables/useOAuthProviders';
 import { useOrganization } from '~/composables/useOrganization';
 import { useProfile } from '~/composables/useProfile';
 import { usePasswordRecovery } from '~/composables/usePasswordRecovery';
+import { usePlaylistImport } from '~/composables/usePlaylistImport';
 import { useRegistration } from '~/composables/useRegistration';
 import { useSessions } from '~/composables/useSessions';
 import { stubNuxtAutoImports } from '~/test/stubNuxtAutoImports';
@@ -133,6 +135,8 @@ export function stubAutoImports(): void {
   vi.stubGlobal('useMfaMethods', useMfaMethods);
   vi.stubGlobal('useGrants', useGrants);
   vi.stubGlobal('useAudit', useAudit);
+  vi.stubGlobal('useGame', useGame);
+  vi.stubGlobal('usePlaylistImport', usePlaylistImport);
   vi.stubGlobal('useCan', useCan);
   vi.stubGlobal('navigateTo', (to: string) => {
     navigations.push(to);
@@ -140,7 +144,7 @@ export function stubAutoImports(): void {
   });
   vi.stubGlobal('useRuntimeConfig', () => ({
     apiBaseServer: '',
-    public: { apiBase: 'http://backend.test', appName: 'Test' },
+    public: { apiBase: 'http://backend.test', appName: 'Test', gameServerUrl: 'ws://game.test' },
   }));
   // The three a page calls that a component does not. `definePageMeta` is a
   // compiler macro Nuxt erases at build time and plain Vitest does not, so it has

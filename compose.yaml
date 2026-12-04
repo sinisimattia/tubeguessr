@@ -146,6 +146,8 @@ services:
       # Reach it over the compose network instead (container-internal port is fixed at 3000).
       NUXT_API_BASE_SERVER: http://backend:3000
       NUXT_PUBLIC_APP_NAME: tubeguessr
+      # The browser connects to the game server directly, so this is the address it uses.
+      NUXT_PUBLIC_GAME_SERVER_URL: ${PUBLIC_GAME_SERVER_URL:-ws://localhost:2567}
     env_file:
       - path: apps/webapp/.env
         required: false

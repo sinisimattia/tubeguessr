@@ -15,7 +15,10 @@ useHead({ title: t('home.title') });
           {{ t('home.subtitle') }}
         </AppText>
         <AppStack direction="row" gap="md" wrap>
-          <AppLink to="/login" variant="button">
+          <AppLink to="/play/new" variant="button">
+            {{ t('home.createGame') }}
+          </AppLink>
+          <AppLink to="/login" variant="button-outline">
             {{ t('home.signIn') }}
           </AppLink>
           <AppLink to="/register" variant="button-outline">

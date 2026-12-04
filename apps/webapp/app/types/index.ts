@@ -3,6 +3,8 @@
 export type { IconName } from './ui';
 export type { ChallengedSignIn, LoginOutcome, OwnSession, SignInResult } from './account';
 export { API_ERROR_CODES, FEDERATED_REFUSAL_CODES } from './api';
+export { GameRefusalReason, GameServerErrorCode, PlaylistImportFailure } from './game';
+export type { GameRoom, GameSubmission, PlaylistSummary } from './game';
 export type {
   ApiClient,
   ApiErrorBody,

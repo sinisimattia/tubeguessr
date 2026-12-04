@@ -1,7 +1,7 @@
 <script setup lang="ts">
 interface Props {
   modelValue?: string;
-  options: { value: string; label: string; description?: string }[];
+  options: { value: string; label: string; description?: string; disabled?: boolean }[];
   name: string;
   disabled?: boolean;
 }
@@ -26,14 +26,14 @@ function onChange(value: string) {
       v-for="opt in options"
       :key="opt.value"
       class="flex items-start gap-2 cursor-pointer"
-      :class="{ 'opacity-50 cursor-not-allowed': disabled }"
+      :class="{ 'opacity-50 cursor-not-allowed': disabled || opt.disabled }"
     >
       <input
         type="radio"
         :name="name"
         :value="opt.value"
         :checked="modelValue === opt.value"
-        :disabled="disabled"
+        :disabled="disabled || opt.disabled"
         class="mt-0.5 h-4 w-4 border-neutral-300 text-primary-600 focus:ring-primary-500"
         @change="onChange(opt.value)"
       >

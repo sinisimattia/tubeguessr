@@ -36,6 +36,11 @@ export default defineNuxtConfig({
       // rather than in the component so a deployment can override it (`NUXT_PUBLIC_APP_NAME`)
       // without a rebuild.
       appName: 'tubeguessr',
+      // The game server's WebSocket origin, which the browser connects to directly: rooms
+      // are live connections and do not go through the backend. Overridden via
+      // `NUXT_PUBLIC_GAME_SERVER_URL`, which compose fills from `PUBLIC_GAME_SERVER_URL`
+      // (see .env.example) the same way it fills `NUXT_PUBLIC_API_BASE`.
+      gameServerUrl: 'ws://localhost:2567',
     },
   },
 
