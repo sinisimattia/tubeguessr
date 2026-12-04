@@ -5,8 +5,8 @@ server owns room state, and game rules come from `@tubeguessr/core`, never from 
 
 ## What it does today
 
-One room type, `game`, with the lobby only: create, join, leave, nicknames and host
-migration. Rounds, timers and scoring arrive in the next task.
+One room type, `game`: the lobby (create, join, leave, nicknames, host migration) and the
+round loop, from `start` to `game:finished`.
 
 - **Create** with `{ importId, settings, nickname }`. The room reads the import from the
   backend (`GET {BACKEND_INTERNAL_URL}/playlist-imports/:importId`) and checks the settings
@@ -20,8 +20,13 @@ migration. Rounds, timers and scoring arrive in the next task.
   `InvalidNicknameError`.
 - **Host** is the first player to join. When the host leaves, the player who has been here
   longest takes over.
-- **`start`** is accepted from the host in the lobby only, and calls `GameRoom.startGame`,
-  the place the round loop plugs in.
+- **`start`** is accepted from the host in the lobby only, and begins the first round.
+- **Rounds** are run by `RoundController` (`src/rounds/`), on the room's own clock. A round
+  sends its thumbnail and nothing else about the video until `round:reveal`; the timer
+  starts once every player has sent `thumbnail:loaded`, or after 15 s; guesses are checked
+  against the import and scored with core's rules; `next` (host only) moves on. The message
+  protocol is the `GameRoomMessage` (client to server) and `RoundServerMessage` (server to
+  client) enums, with payload types in `src/rounds/types/`.
 
 Rooms are private: they are joined by id, never listed.
 

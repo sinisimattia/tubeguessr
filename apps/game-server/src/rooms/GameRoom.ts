@@ -4,6 +4,9 @@ import { validateGameSettings } from '@tubeguessr/core/games/policies';
 import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
 import { normalizeNickname } from '../players/normalizeNickname';
 import { pickNextHostSessionId } from '../players/pickNextHostSessionId';
+import type { IRoundClock } from '../rounds/IRoundClock';
+import type { IRoundMessenger } from '../rounds/IRoundMessenger';
+import { RoundController } from '../rounds/RoundController';
 import { assertGameSettingsShape } from './assertGameSettingsShape';
 import { GameRoomMessage } from './GameRoomMessage';
 import { GameRoomState } from './state/GameRoomState';
@@ -23,11 +26,17 @@ const MAXIMUM_PLAYERS = 20;
  * both checked before the room exists; it gives every player a unique nickname; and it
  * keeps a host at all times, passing the role to whoever has been here longest.
  *
- * Rounds are not here yet. `startGame` is where they begin.
+ * The rounds themselves are the {@link RoundController}'s. The room forwards what clients
+ * send, checks that only the host starts and moves the game on, and gives the controller
+ * its clock: the room's own, which Colyseus clears when the room is disposed, so no round
+ * timer outlives the room.
  */
 export class GameRoom extends Room<GameRoomState> {
   /** The room admits this many players, and no more. */
   public maxClients = MAXIMUM_PLAYERS;
+
+  /** Runs the rounds; made once the import and settings have been checked. */
+  private roundController!: RoundController;
 
   /**
    * Checks the import and the settings, and fills in the state.
@@ -56,11 +65,26 @@ export class GameRoom extends Room<GameRoomState> {
       settingsState.firstLockInCountdownEnabled = settings.firstLockInCountdownEnabled;
       settingsState.firstLockInCountdownSeconds = settings.firstLockInCountdownSeconds;
       settingsState.speedBonusEnabled = settings.speedBonusEnabled;
+      this.roundController = new RoundController({
+        state: this.state,
+        settings,
+        videos: playlistImport.videos,
+        random: options.randomSource,
+        clock: this.roundClock(),
+        messenger: this.roundMessenger(),
+      });
     } catch (error) {
       throw toRoomRefusal(error);
     }
     await this.setPrivate(true);
     this.onMessage(GameRoomMessage.Start, (client) => this.handleStart(client));
+    this.onMessage(GameRoomMessage.ThumbnailLoaded, (client) => {
+      this.roundController.handleThumbnailLoaded(client.sessionId);
+    });
+    this.onMessage(GameRoomMessage.Guess, (client, message: unknown) => {
+      this.roundController.handleGuess(client.sessionId, message);
+    });
+    this.onMessage(GameRoomMessage.Next, (client) => this.handleNext(client));
   }
 
   /**
@@ -86,6 +110,7 @@ export class GameRoom extends Room<GameRoomState> {
     if (this.state.hostSessionId === '') {
       this.state.hostSessionId = client.sessionId;
     }
+    this.roundController.handlePlayerJoined(client.sessionId);
   }
 
   /**
@@ -103,15 +128,16 @@ export class GameRoom extends Room<GameRoomState> {
         })),
       );
     }
+    this.roundController.handlePlayerLeft(client.sessionId);
   }
 
   /**
-   * Where the first round begins. A hook for the round loop, which is not built yet.
+   * Begins the first round.
    *
    * Called only for the host, and only in the lobby.
    */
   protected startGame(): void {
-    // Rounds arrive with the next task; until then starting does nothing.
+    this.roundController.start();
   }
 
   private handleStart(client: Client): void {
@@ -119,5 +145,27 @@ export class GameRoom extends Room<GameRoomState> {
       return;
     }
     this.startGame();
+  }
+
+  private handleNext(client: Client): void {
+    if (client.sessionId !== this.state.hostSessionId) {
+      return;
+    }
+    this.roundController.handleNext();
+  }
+
+  /** Server time for deadlines, and the room's own clock for every callback. */
+  private roundClock(): IRoundClock {
+    return {
+      now: () => Date.now(),
+      setTimeout: (callback, delayMs) => this.clock.setTimeout(callback, delayMs),
+    };
+  }
+
+  private roundMessenger(): IRoundMessenger {
+    return {
+      broadcast: (type, payload) => this.broadcast(type, payload),
+      send: (sessionId, type, payload) => this.clients.getById(sessionId)?.send(type, payload),
+    };
   }
 }

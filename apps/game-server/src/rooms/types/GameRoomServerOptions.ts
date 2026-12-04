@@ -1,3 +1,4 @@
+import type { IRandomSource } from '@tubeguessr/core/games/contracts';
 import type { IPlaylistImportSource } from '../../playlists/IPlaylistImportSource';
 
 /**
@@ -8,4 +9,6 @@ import type { IPlaylistImportSource } from '../../playlists/IPlaylistImportSourc
 export interface GameRoomServerOptions {
   /** Where the room reads its playlist import from. */
   playlistImportSource: IPlaylistImportSource;
+  /** Where the room draws the chance that picks its rounds. */
+  randomSource: IRandomSource;
 }

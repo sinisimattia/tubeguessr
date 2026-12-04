@@ -15,4 +15,9 @@ export class GameRoomState extends Schema {
   @type(GameSettingsState) settings = new GameSettingsState();
   /** The current round, counting from 1; 0 while in the lobby. */
   @type('number') roundIndex = 0;
+  /**
+   * When the current round ends, in milliseconds since the Unix epoch (UTC), by the server's
+   * clock; 0 while no round timer is running.
+   */
+  @type('number') roundEndsAt = 0;
 }

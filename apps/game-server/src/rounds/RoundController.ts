@@ -1,0 +1,387 @@
+import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
+import {
+  applyFirstLockInCountdown,
+  pickRoundVideoIds,
+  scoreRound,
+} from '@tubeguessr/core/games/policies';
+import type { GameSettings, RoundGuess, RoundScore } from '@tubeguessr/core/games/types';
+import type { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
+import type { GameRoomState } from '../rooms/state/GameRoomState';
+import { GuessRejectionReason } from './GuessRejectionReason';
+import type { IRoundClock } from './IRoundClock';
+import type { IRoundMessenger } from './IRoundMessenger';
+import type { IRoundTimer } from './IRoundTimer';
+import { RoundServerMessage } from './RoundServerMessage';
+import type { GameFinishedPayload } from './types/GameFinishedPayload';
+import type { GuessLockedPayload } from './types/GuessLockedPayload';
+import type { GuessRejectedPayload } from './types/GuessRejectedPayload';
+import type { RoundControllerOptions } from './types/RoundControllerOptions';
+import type { RoundRevealPayload } from './types/RoundRevealPayload';
+import type { RoundStartPayload } from './types/RoundStartPayload';
+import type { RoundTimerPayload } from './types/RoundTimerPayload';
+
+/** The longest the round timer waits for every thumbnail to load (RFC-0001 §5.6). */
+const THUMBNAIL_LOAD_CAP_MS = 15_000;
+
+const MILLISECONDS_PER_SECOND = 1000;
+
+/**
+ * Runs a game's rounds, from the first `round:start` to `game:finished`.
+ *
+ * It is authoritative: it picks the videos, owns every timer, decides what a guess means
+ * and scores it with core's rules, which it never restates. It never lets the answer out
+ * before the reveal: a round sends its thumbnail and nothing else about the video.
+ *
+ * It knows nothing of sockets. The room hands it the synced state, a clock and a way to
+ * send messages, and forwards what clients send; whether a client may send it (the host,
+ * for `next`) is the room's check.
+ */
+export class RoundController {
+  private readonly state: GameRoomState;
+  private readonly settings: GameSettings;
+  private readonly clock: IRoundClock;
+  private readonly messenger: IRoundMessenger;
+  private readonly videosById = new Map<string, PlaylistVideo>();
+  private readonly channelIds = new Set<string>();
+  private readonly roundVideoIds: readonly string[];
+
+  private currentVideo: PlaylistVideo | null = null;
+  private readonly loadedSessionIds = new Set<string>();
+  private readonly guessesBySessionId = new Map<string, RoundGuess>();
+  private timerStartedAt: number | null = null;
+  private roundEndsAt = 0;
+  private thumbnailWait: IRoundTimer | null = null;
+  private roundTimer: IRoundTimer | null = null;
+
+  /**
+   * Picks the game's videos up front, one per round, without repeats.
+   *
+   * @param options - the state, settings, playlist, randomness, clock and messenger
+   * @throws {NotEnoughVideosError} when the playlist has fewer videos than rounds; the room
+   * has already checked this, so it does not happen in practice
+   */
+  public constructor(options: RoundControllerOptions) {
+    this.state = options.state;
+    this.settings = options.settings;
+    this.clock = options.clock;
+    this.messenger = options.messenger;
+    for (const video of options.videos) {
+      this.videosById.set(video.videoId, video);
+      this.channelIds.add(video.channelId);
+    }
+    this.roundVideoIds = pickRoundVideoIds(
+      [...this.videosById.keys()],
+      this.settings.roundCount,
+      options.random,
+    );
+  }
+
+  /** Begins the first round. The room calls it once, when the host starts the game. */
+  public start(): void {
+    this.startRound(1);
+  }
+
+  /**
+   * Counts a player's thumbnail as loaded; the timer starts once everyone's has.
+   *
+   * @param sessionId - the player who acknowledged
+   */
+  public handleThumbnailLoaded(sessionId: string): void {
+    if (this.state.phase !== RoomPhase.Round || this.timerStartedAt !== null) {
+      return;
+    }
+    if (!this.state.players.has(sessionId)) {
+      return;
+    }
+    this.loadedSessionIds.add(sessionId);
+    this.startTimerIfEveryoneLoaded();
+  }
+
+  /**
+   * Takes a player's guess.
+   *
+   * Ignored, silently, outside a running round timer, from someone who is not a player,
+   * or from a player who has already locked in: the first lock-in counts. Refused with
+   * `guess:rejected` when malformed or naming a video or channel the playlist lacks. The
+   * guess is rebuilt from the playlist's own record, never from the client's object.
+   *
+   * @param sessionId - the player guessing
+   * @param raw - what the client sent, untrusted
+   */
+  public handleGuess(sessionId: string, raw: unknown): void {
+    if (!this.isAcceptingGuesses() || !this.state.players.has(sessionId)) {
+      return;
+    }
+    if (this.guessesBySessionId.has(sessionId)) {
+      return;
+    }
+    const resolved = this.resolveGuess(raw);
+    if (typeof resolved === 'string') {
+      const payload: GuessRejectedPayload = { reason: resolved };
+      this.messenger.send(sessionId, RoundServerMessage.GuessRejected, payload);
+      return;
+    }
+    const now = this.clock.now();
+    const guess: RoundGuess = {
+      videoId: resolved.videoId,
+      channelId: resolved.channelId,
+      lockedInAfterMs: now - (this.timerStartedAt as number),
+    };
+    const isFirstLockIn = this.guessesBySessionId.size === 0;
+    this.guessesBySessionId.set(sessionId, guess);
+    const player = this.state.players.get(sessionId);
+    if (player !== undefined) {
+      player.hasLockedIn = true;
+    }
+    if (isFirstLockIn && this.settings.firstLockInCountdownEnabled) {
+      this.applyCountdown(now);
+    }
+    if (this.settings.guessVisibility === GuessVisibility.Live) {
+      this.announceLiveLockIn(sessionId, guess);
+    }
+    this.endRoundIfEveryoneLockedIn();
+  }
+
+  /** Moves on from a reveal: the next round, or the final standings after the last. */
+  public handleNext(): void {
+    if (this.state.phase !== RoomPhase.Reveal) {
+      return;
+    }
+    if (this.state.roundIndex < this.roundVideoIds.length) {
+      this.startRound(this.state.roundIndex + 1);
+      return;
+    }
+    this.finish();
+  }
+
+  /**
+   * Brings a player who joins mid-round into it: they get the round's thumbnail and, if
+   * the timer is running, its deadline. They then count like everyone else.
+   *
+   * @param sessionId - the player who joined; already in the state
+   */
+  public handlePlayerJoined(sessionId: string): void {
+    if (this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
+      return;
+    }
+    this.messenger.send(sessionId, RoundServerMessage.RoundStart, this.roundStartPayload());
+    if (this.timerStartedAt !== null) {
+      const payload: RoundTimerPayload = { roundEndsAt: this.roundEndsAt };
+      this.messenger.send(sessionId, RoundServerMessage.RoundTimer, payload);
+    }
+  }
+
+  /**
+   * Forgets a player who left, so they no longer hold up the thumbnail wait or the
+   * "everyone locked in" end; their guess, if any, is dropped.
+   *
+   * @param sessionId - the player who left; already removed from the state
+   */
+  public handlePlayerLeft(sessionId: string): void {
+    this.loadedSessionIds.delete(sessionId);
+    this.guessesBySessionId.delete(sessionId);
+    if (this.state.phase !== RoomPhase.Round) {
+      return;
+    }
+    if (this.timerStartedAt === null) {
+      this.startTimerIfEveryoneLoaded();
+      return;
+    }
+    this.endRoundIfEveryoneLockedIn();
+  }
+
+  private startRound(roundIndex: number): void {
+    this.currentVideo = this.videosById.get(this.roundVideoIds[roundIndex - 1]) ?? null;
+    this.loadedSessionIds.clear();
+    this.guessesBySessionId.clear();
+    this.timerStartedAt = null;
+    this.roundEndsAt = 0;
+    this.state.phase = RoomPhase.Round;
+    this.state.roundIndex = roundIndex;
+    this.state.roundEndsAt = 0;
+    for (const player of this.state.players.values()) {
+      player.hasLockedIn = false;
+    }
+    this.messenger.broadcast(RoundServerMessage.RoundStart, this.roundStartPayload());
+    this.thumbnailWait = this.clock.setTimeout(() => this.startTimer(), THUMBNAIL_LOAD_CAP_MS);
+  }
+
+  private roundStartPayload(): RoundStartPayload {
+    return {
+      roundIndex: this.state.roundIndex,
+      thumbnailUrl: (this.currentVideo as PlaylistVideo).thumbnailUrl,
+    };
+  }
+
+  private startTimerIfEveryoneLoaded(): void {
+    // An empty room is about to be disposed; "everyone" being no one starts nothing.
+    if (this.state.players.size === 0) {
+      return;
+    }
+    for (const sessionId of this.state.players.keys()) {
+      if (!this.loadedSessionIds.has(sessionId)) {
+        return;
+      }
+    }
+    this.startTimer();
+  }
+
+  private startTimer(): void {
+    if (this.state.phase !== RoomPhase.Round || this.timerStartedAt !== null) {
+      return;
+    }
+    this.thumbnailWait?.clear();
+    this.thumbnailWait = null;
+    const now = this.clock.now();
+    this.timerStartedAt = now;
+    this.setDeadline(now, this.roundDurationMs());
+  }
+
+  private setDeadline(now: number, remainingMs: number): void {
+    this.roundEndsAt = now + remainingMs;
+    this.state.roundEndsAt = this.roundEndsAt;
+    this.roundTimer?.clear();
+    this.roundTimer = this.clock.setTimeout(() => this.endRound(), remainingMs);
+    const payload: RoundTimerPayload = { roundEndsAt: this.roundEndsAt };
+    this.messenger.broadcast(RoundServerMessage.RoundTimer, payload);
+  }
+
+  private applyCountdown(now: number): void {
+    const remainingMs = this.roundEndsAt - now;
+    const shortenedMs = applyFirstLockInCountdown(
+      remainingMs,
+      this.settings.firstLockInCountdownSeconds * MILLISECONDS_PER_SECOND,
+    );
+    if (shortenedMs < remainingMs) {
+      this.setDeadline(now, shortenedMs);
+    }
+  }
+
+  private isAcceptingGuesses(): boolean {
+    return (
+      this.state.phase === RoomPhase.Round
+      && this.timerStartedAt !== null
+      && this.clock.now() < this.roundEndsAt
+    );
+  }
+
+  /**
+   * Reads a guess in the game's mode, keeping only the playlist's own values.
+   *
+   * @returns the video and channel the guess stands for, or why it is refused
+   */
+  private resolveGuess(
+    raw: unknown,
+  ): { videoId: string | null; channelId: string } | GuessRejectionReason {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      return GuessRejectionReason.InvalidGuess;
+    }
+    const candidate = raw as Record<string, unknown>;
+    if (this.settings.mode === GameMode.GuessTheChannel) {
+      const channelId = candidate.channelId;
+      if (typeof channelId !== 'string') {
+        return GuessRejectionReason.InvalidGuess;
+      }
+      if (!this.channelIds.has(channelId)) {
+        return GuessRejectionReason.UnknownChannel;
+      }
+      return { videoId: null, channelId };
+    }
+    const videoId = candidate.videoId;
+    if (typeof videoId !== 'string') {
+      return GuessRejectionReason.InvalidGuess;
+    }
+    const video = this.videosById.get(videoId);
+    if (video === undefined) {
+      return GuessRejectionReason.UnknownVideo;
+    }
+    return { videoId: video.videoId, channelId: video.channelId };
+  }
+
+  /**
+   * Live visibility: everyone learns who locked in; only players who have locked in
+   * learn the pick. The player who just locked in also catches up on the picks before theirs.
+   */
+  private announceLiveLockIn(sessionId: string, guess: RoundGuess): void {
+    const withPick: GuessLockedPayload = {
+      sessionId,
+      videoId: guess.videoId,
+      channelId: guess.channelId,
+    };
+    const withoutPick: GuessLockedPayload = { sessionId };
+    for (const recipient of this.state.players.keys()) {
+      const payload = this.guessesBySessionId.has(recipient) ? withPick : withoutPick;
+      this.messenger.send(recipient, RoundServerMessage.GuessLocked, payload);
+    }
+    for (const [earlierSessionId, earlierGuess] of this.guessesBySessionId) {
+      if (earlierSessionId === sessionId) {
+        continue;
+      }
+      const earlier: GuessLockedPayload = {
+        sessionId: earlierSessionId,
+        videoId: earlierGuess.videoId,
+        channelId: earlierGuess.channelId,
+      };
+      this.messenger.send(sessionId, RoundServerMessage.GuessLocked, earlier);
+    }
+  }
+
+  private endRoundIfEveryoneLockedIn(): void {
+    if (this.state.players.size === 0) {
+      return;
+    }
+    for (const sessionId of this.state.players.keys()) {
+      if (!this.guessesBySessionId.has(sessionId)) {
+        return;
+      }
+    }
+    this.endRound();
+  }
+
+  private endRound(): void {
+    if (this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
+      return;
+    }
+    this.thumbnailWait?.clear();
+    this.thumbnailWait = null;
+    this.roundTimer?.clear();
+    this.roundTimer = null;
+    const video = this.currentVideo;
+    const answer = { videoId: video.videoId, channelId: video.channelId };
+    const scores: Record<string, RoundScore> = {};
+    const picks: Record<string, string | null> = {};
+    const channelPicks: Record<string, string | null> = {};
+    for (const [sessionId, player] of this.state.players) {
+      const guess = this.guessesBySessionId.get(sessionId) ?? null;
+      const score = scoreRound(guess, answer, this.settings, this.roundDurationMs());
+      player.score += score.total;
+      scores[sessionId] = score;
+      picks[sessionId] = guess === null ? null : guess.videoId;
+      channelPicks[sessionId] = guess === null ? null : guess.channelId;
+    }
+    this.state.phase = RoomPhase.Reveal;
+    this.state.roundEndsAt = 0;
+    const payload: RoundRevealPayload = { answer: video.toJSON(), scores, picks, channelPicks };
+    this.messenger.broadcast(RoundServerMessage.RoundReveal, payload);
+  }
+
+  private finish(): void {
+    this.state.phase = RoomPhase.Finished;
+    const standings = [...this.state.players.entries()]
+      .sort(([, first], [, second]) => (
+        second.score - first.score || first.connectedAt - second.connectedAt
+      ))
+      .map(([sessionId, player]) => ({
+        sessionId,
+        nickname: player.nickname,
+        score: player.score,
+      }));
+    const payload: GameFinishedPayload = { standings };
+    this.messenger.broadcast(RoundServerMessage.GameFinished, payload);
+  }
+
+  /** The full round timer: the speed bonus's scale, never shortened by the countdown. */
+  private roundDurationMs(): number {
+    return this.settings.roundTimerSeconds * MILLISECONDS_PER_SECOND;
+  }
+}
