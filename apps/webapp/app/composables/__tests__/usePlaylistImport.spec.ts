@@ -125,4 +125,48 @@ describe('usePlaylistImport', () => {
     expect(playlistImport.value).not.toBeNull();
     expect(failure.value).toBeNull();
   });
+
+  it('lets the latest import win when an earlier, slower one answers last', async () => {
+    const releases: (() => void)[] = [];
+    const slowFirst: ApiClient = async <T>(request: ApiRequest): Promise<T> => {
+      const link = (request.body as { playlistLink: string }).playlistLink;
+      if (link === 'PLworldplaylist1') {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      return backend.client<T>(request);
+    };
+    backend.putPlaylist('PLotherplaylist1', [makePlaylistVideoJSON({ videoId: 'z' })]);
+    useAuthStore().adoptTransport(slowFirst);
+    const { importPlaylist, playlistImport, loading } = usePlaylistImport();
+
+    const stale = importPlaylist('PLworldplaylist1');
+    await importPlaylist('PLotherplaylist1');
+    expect(playlistImport.value?.videos).toHaveLength(1);
+
+    releases.forEach((release) => release());
+    await stale;
+
+    expect(playlistImport.value?.videos).toHaveLength(1);
+    expect(loading.value).toBe(false);
+  });
+
+  it('stays loading until the latest import answers, not the first to finish', async () => {
+    const releases: (() => void)[] = [];
+    const slow: ApiClient = async <T>(request: ApiRequest): Promise<T> => {
+      await new Promise<void>((resolve) => releases.push(resolve));
+      return backend.client<T>(request);
+    };
+    useAuthStore().adoptTransport(slow);
+    const { importPlaylist, loading } = usePlaylistImport();
+
+    const first = importPlaylist('PLworldplaylist1');
+    const second = importPlaylist('PLworldplaylist1');
+    releases[0]?.();
+    await first;
+    expect(loading.value).toBe(true);
+
+    releases[1]?.();
+    await second;
+    expect(loading.value).toBe(false);
+  });
 });

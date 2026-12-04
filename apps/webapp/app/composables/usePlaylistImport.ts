@@ -53,6 +53,12 @@ function failureOf(error: unknown): PlaylistImportFailure {
  * The state is local to the caller: one page owns one import. Nothing else needs to agree
  * about it, so it is not in a store.
  *
+ * **Every attempt drops the import held before it, and only the newest answers.** An earlier,
+ * slower response never overwrites a later one: each attempt takes a sequence number and
+ * a response that is no longer the newest is discarded.
+ *
+ * (Dropping happens as soon as the attempt starts, not only on failure.)
+ *
  * **A failed attempt drops the import held before it.** The settings form is built from the
  * import, and a form still showing the previous playlist's counts beside an error about the
  * link just pasted would invite creating a game on something the person has just replaced.
@@ -74,17 +80,25 @@ export function usePlaylistImport(): UsePlaylistImport {
     return { videoCount: held.videos.length, channelCount: held.channelCount };
   });
 
+  /** Which attempt is the newest. A response from any other is stale and is dropped. */
+  let latest = 0;
+
   async function importPlaylist(playlistLink: string): Promise<void> {
+    latest += 1;
+    const attempt = latest;
     loading.value = true;
     failure.value = null;
+    // The held import goes while the new one is fetched, so nothing built from the old
+    // playlist can be acted on beside a request for its replacement.
+    playlistImport.value = null;
     try {
-      playlistImport.value = await new PlaylistImportHttpService(store.authenticatedClient())
+      const imported = await new PlaylistImportHttpService(store.authenticatedClient())
         .importPlaylist({ playlistLink });
+      if (attempt === latest) playlistImport.value = imported;
     } catch (error) {
-      playlistImport.value = null;
-      failure.value = failureOf(error);
+      if (attempt === latest) failure.value = failureOf(error);
     } finally {
-      loading.value = false;
+      if (attempt === latest) loading.value = false;
     }
   }
 

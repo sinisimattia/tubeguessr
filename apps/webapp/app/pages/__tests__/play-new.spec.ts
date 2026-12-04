@@ -9,6 +9,7 @@ import type { StubBackend } from '~/services/__tests__/stubBackend';
 import { stubBackend } from '~/services/__tests__/stubBackend';
 import { useAuthStore } from '~/stores/auth';
 import { useGameStore } from '~/stores/game';
+import type { ApiRequest } from '~/types';
 import { GameRefusalReason } from '~/types';
 import NewGamePage from '../play/new.vue';
 
@@ -109,5 +110,28 @@ describe('play/new.vue', () => {
 
     expect(wrapper.text()).toContain('game.errors.unavailable');
     expect(navigations).toEqual([]);
+  });
+
+  it('hides the settings form while a re-import is in flight, so create cannot fire on the old playlist', async () => {
+    const wrapper = mount(NewGamePage, { global: mountOptions() });
+    await importPlaylist(wrapper, 'PLworldplaylist1');
+    expect(wrapper.find('#game-nickname').exists()).toBe(true);
+
+    let release: () => void = () => undefined;
+    useAuthStore().adoptTransport(async <T>(request: ApiRequest): Promise<T> => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return backend.client<T>(request);
+    });
+    await wrapper.find('#playlist-link').setValue('PLworldplaylist1');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('#game-nickname').exists()).toBe(false);
+
+    release();
+    await flushPromises();
+    expect(wrapper.find('#game-nickname').exists()).toBe(true);
   });
 });

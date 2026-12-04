@@ -18,6 +18,8 @@ import type { GameSubmission } from '~/types';
 const { t } = useI18n();
 const { playlistImport, summary, loading, failure, importPlaylist } = usePlaylistImport();
 const { pending, refusal, create } = useGame();
+// The settings form is not rendered while an import is loading: it was built from the
+// playlist being replaced, and Create must not fire against it.
 
 useHead({ title: t('game.new.title') });
 
@@ -47,7 +49,7 @@ async function createGame({ settings, nickname }: GameSubmission): Promise<void>
           />
         </AppStack>
 
-        <AppStack v-if="playlistImport !== null && summary !== null" gap="md">
+        <AppStack v-if="!loading && playlistImport !== null && summary !== null" gap="md">
           <AppHeading as="h2" size="md">{{ t('game.new.settingsHeading') }}</AppHeading>
           <GameSettingsForm
             :key="playlistImport.id"

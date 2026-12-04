@@ -59,6 +59,10 @@ export function useGame(): UseGame {
 
   /** Runs one attempt: pending around it, a refusal captured, the room stored. */
   async function attempt(open: () => Promise<GameRoom>, nickname: string): Promise<string | null> {
+    // A second attempt while one is open would open a second room, and adopting it would
+    // abandon the first without anyone having left it. The page also disables its form
+    // while pending; this is the guard for a caller that does not.
+    if (pending.value) return null;
     pending.value = true;
     refusal.value = null;
     try {

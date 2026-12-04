@@ -51,7 +51,8 @@
     "settingsErrors": {
       "outOfRange": "{field} must be a whole number within the allowed range.",
       "notEnoughVideos": "This playlist has {available} playable videos, which is fewer than the number of rounds.",
-      "nicknameRequired": "Choose a nickname."
+      "nicknameRequired": "Choose a nickname.",
+      "unknown": "Those settings cannot be used. Check them and try again."
     },
     "errors": {
       "importNotFound": "That playlist import has expired. Import the playlist again.",

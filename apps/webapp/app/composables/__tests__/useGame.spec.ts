@@ -115,6 +115,39 @@ describe('useGame', () => {
     });
   });
 
+  it('ignores a second create while one is in flight, so only one room is opened', async () => {
+    fetchers.createGame.mockResolvedValue(fakeRoom('room-1'));
+    const { create } = useGame();
+
+    const first = create(IMPORT_ID, defaultGameSettings(), 'Ada');
+    const second = create(IMPORT_ID, defaultGameSettings(), 'Ada');
+
+    expect(await second).toBeNull();
+    expect(await first).toBe('room-1');
+    expect(fetchers.createGame).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a join while a create is in flight', async () => {
+    fetchers.createGame.mockResolvedValue(fakeRoom('room-1'));
+    const { create, join } = useGame();
+
+    const first = create(IMPORT_ID, defaultGameSettings(), 'Ada');
+    expect(await join('room-9', 'Ada')).toBeNull();
+    await first;
+
+    expect(fetchers.joinGame).not.toHaveBeenCalled();
+  });
+
+  it('accepts a new attempt once the first has settled', async () => {
+    fetchers.createGame.mockResolvedValue(fakeRoom('room-1'));
+    const { create } = useGame();
+
+    await create(IMPORT_ID, defaultGameSettings(), 'Ada');
+    await create(IMPORT_ID, defaultGameSettings(), 'Ada');
+
+    expect(fetchers.createGame).toHaveBeenCalledTimes(2);
+  });
+
   describe('join', () => {
     it('joins by id, stores the room and returns the id', async () => {
       const room = fakeRoom('room-9');

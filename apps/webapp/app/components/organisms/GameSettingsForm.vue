@@ -5,7 +5,11 @@ import {
   InvalidGameSettingsError,
   NotEnoughVideosError,
 } from '@tubeguessr/core/games/errors';
-import { defaultGameSettings, validateGameSettings } from '@tubeguessr/core/games/policies';
+import {
+  canPlayGuessTheChannel,
+  defaultGameSettings,
+  validateGameSettings,
+} from '@tubeguessr/core/games/policies';
 import type { GameSettings } from '@tubeguessr/core/games/types';
 import type { GameRefusalReason, GameSubmission, PlaylistSummary } from '~/types';
 
@@ -123,7 +127,9 @@ const problem = computed<SettingsProblem | null>(() => {
     if (error instanceof ChannelModeNeedsSeveralChannelsError) {
       return { field: 'mode', message: t('game.errors.channelModeNeedsSeveralChannels') };
     }
-    throw error;
+    // Anything else is a rule this form was not written for. It must still block the
+    // submission and say so, and a throw here would take the whole render down.
+    return { field: 'roundCount', message: t('game.settingsErrors.unknown') };
   }
 });
 
@@ -132,7 +138,7 @@ function errorFor(field: SettingsProblem['field']): string {
   return problem.value?.field === field ? problem.value.message : '';
 }
 
-const channelModeAllowed = computed(() => props.summary.channelCount >= 2);
+const channelModeAllowed = computed(() => canPlayGuessTheChannel(props.summary));
 
 const modeOptions = computed(() => [
   {

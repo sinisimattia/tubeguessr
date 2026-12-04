@@ -249,4 +249,18 @@ describe('GameSettingsForm', () => {
   it('shows no refusal when there is none', () => {
     expect(mountForm().text()).not.toContain('game.errors.');
   });
+
+  it('shows a generic message, and does not throw, when validation fails in an unforeseen way', async () => {
+    const core = await import('@tubeguessr/core/games/policies');
+    const spy = vi.spyOn(core, 'validateGameSettings').mockImplementation(() => {
+      throw new Error('unforeseen');
+    });
+    try {
+      const wrapper = mountForm();
+      expect(wrapper.text()).toContain('game.settingsErrors.unknown');
+      expect((wrapper.find('button[type=submit]').element as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

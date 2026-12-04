@@ -1,4 +1,5 @@
 export * from './applyFirstLockInCountdown';
+export * from './canPlayGuessTheChannel';
 export * from './computeSpeedBonus';
 export * from './defaultGameSettings';
 export * from './pickRoundVideoIds';

@@ -3,6 +3,7 @@ import { ChannelModeNeedsSeveralChannelsError } from '../errors/ChannelModeNeeds
 import { InvalidGameSettingsError } from '../errors/InvalidGameSettingsError';
 import { NotEnoughVideosError } from '../errors/NotEnoughVideosError';
 import type { GameSettings } from '../types/GameSettings';
+import { canPlayGuessTheChannel } from './canPlayGuessTheChannel';
 
 function assertIntegerWithin(field: string, value: number, min: number, max: number): void {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -41,7 +42,7 @@ export function validateGameSettings(
   if (playlist.videoCount < settings.roundCount) {
     throw new NotEnoughVideosError(playlist.videoCount, settings.roundCount);
   }
-  if (settings.mode === GameMode.GuessTheChannel && playlist.channelCount < 2) {
+  if (settings.mode === GameMode.GuessTheChannel && !canPlayGuessTheChannel(playlist)) {
     throw new ChannelModeNeedsSeveralChannelsError();
   }
   return settings;
