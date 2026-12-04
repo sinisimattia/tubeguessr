@@ -21,4 +21,6 @@ export class GameSettingsState extends Schema {
   @type('number') firstLockInCountdownSeconds = 0;
   /** Whether correct answers earn a speed bonus. */
   @type('boolean') speedBonusEnabled = false;
+  /** Whether this is a streamer room: the host watches and runs the game for an audience. */
+  @type('boolean') streamerMode = false;
 }

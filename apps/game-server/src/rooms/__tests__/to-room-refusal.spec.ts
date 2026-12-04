@@ -1,5 +1,6 @@
 import { logger } from '@colyseus/core';
 import { PlaylistImportSourceUnavailableError } from '../../playlists/errors/PlaylistImportSourceUnavailableError';
+import { BarredFromRoomError } from '../errors/BarredFromRoomError';
 import { toRoomRefusal } from '../toRoomRefusal';
 
 describe('toRoomRefusal', () => {
@@ -20,6 +21,13 @@ describe('toRoomRefusal', () => {
     expect(toRoomRefusal(original).message).toBe('PlaylistImportSourceUnavailableError');
     expect(error).toHaveBeenCalledWith(expect.anything(), original);
     expect(original.reason).toBe('connect ECONNREFUSED');
+  });
+
+  it('refuses a barred address as forbidden, by the error\'s name', () => {
+    const refusal = toRoomRefusal(new BarredFromRoomError());
+
+    expect(refusal.code).toBe(4403);
+    expect(refusal.message).toBe('BarredFromRoomError');
   });
 
   function spyOnError(): jest.SpyInstance {

@@ -1,6 +1,11 @@
 import { Schema, type } from '@colyseus/schema';
 
-/** One player in a room, as every client sees them. */
+/**
+ * One player in a room.
+ *
+ * In a normal room every client sees every player. In a streamer room a viewer sees only
+ * their own entry and the host sees them all; the room's per-client views decide.
+ */
 export class PlayerState extends Schema {
   /** The name shown to everyone, already normalized and unique within the room. */
   @type('string') nickname = '';
@@ -15,4 +20,9 @@ export class PlayerState extends Schema {
    * with their score and host role, for the reconnection window; meanwhile this is false.
    */
   @type('boolean') connected = true;
+  /**
+   * Whether the seat watches rather than plays: the host of a streamer room. A spectator
+   * never guesses, is never waited on, scored or ranked.
+   */
+  @type('boolean') spectator = false;
 }

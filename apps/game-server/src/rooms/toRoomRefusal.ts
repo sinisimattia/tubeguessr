@@ -8,10 +8,12 @@ import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
 import { TooManyRoomsError } from '../admission/RoomCreationAdmission';
 import { InvalidNicknameError } from '../players/errors/InvalidNicknameError';
 import { PlaylistImportSourceUnavailableError } from '../playlists/errors/PlaylistImportSourceUnavailableError';
+import { BarredFromRoomError } from './errors/BarredFromRoomError';
 
 /** The code a client reads when anything unforeseen refuses a request. */
 const UNEXPECTED_FAILURE_NAME = 'UnexpectedError';
 
+const FORBIDDEN = 4403;
 const NOT_FOUND = 4404;
 const REFUSED = 4422;
 const TOO_MANY = 4429;
@@ -41,6 +43,9 @@ export function toRoomRefusal(error: unknown): ServerError {
     || error instanceof InvalidNicknameError
   ) {
     return new ServerError(REFUSED, error.name);
+  }
+  if (error instanceof BarredFromRoomError) {
+    return new ServerError(FORBIDDEN, error.name);
   }
   if (error instanceof TooManyRoomsError) {
     return new ServerError(TOO_MANY, error.name);

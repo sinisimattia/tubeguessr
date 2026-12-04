@@ -19,4 +19,9 @@ export interface RoundControllerOptions {
   clock: IRoundClock;
   /** How messages reach the players. */
   messenger: IRoundMessenger;
+  /**
+   * The longest the round timer waits for every thumbnail, in milliseconds: 15 000 when
+   * omitted (RFC-0001 §5.6), 5 000 in streamer rooms (§5.7).
+   */
+  thumbnailLoadCapMs?: number;
 }

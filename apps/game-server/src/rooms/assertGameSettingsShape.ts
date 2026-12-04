@@ -2,7 +2,7 @@ import { GameMode, GuessVisibility } from '@tubeguessr/core/games/enums';
 import { InvalidGameSettingsError } from '@tubeguessr/core/games/errors';
 import type { GameSettings } from '@tubeguessr/core/games/types';
 
-const BOOLEAN_SETTINGS = ['firstLockInCountdownEnabled', 'speedBonusEnabled'] as const;
+const BOOLEAN_SETTINGS = ['firstLockInCountdownEnabled', 'speedBonusEnabled', 'streamerMode'] as const;
 
 /**
  * Checks that something a client sent has the shape of `GameSettings`.
@@ -12,7 +12,7 @@ const BOOLEAN_SETTINGS = ['firstLockInCountdownEnabled', 'speedBonusEnabled'] as
  * numbers are left to it too, as it rejects anything that is not an integer in range.
  *
  * @param raw - what the client sent as settings
- * @returns a fresh object holding only the seven known settings, never the client's own
+ * @returns a fresh object holding only the eight known settings, never the client's own
  * object: that one may carry a `__proto__` key or stray properties
  * @throws {InvalidGameSettingsError} when `raw` is not an object, or an enum or flag is wrong
  */
@@ -40,5 +40,6 @@ export function assertGameSettingsShape(raw: unknown): GameSettings {
     firstLockInCountdownEnabled: candidate.firstLockInCountdownEnabled as boolean,
     firstLockInCountdownSeconds: candidate.firstLockInCountdownSeconds as number,
     speedBonusEnabled: candidate.speedBonusEnabled as boolean,
+    streamerMode: candidate.streamerMode as boolean,
   };
 }

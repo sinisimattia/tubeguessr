@@ -93,6 +93,14 @@ describe('RoomCreationAdmission', () => {
     expect(() => admission.admit(request('203.0.113.7', '198.51.100.2'))).toThrow(TooManyRoomsError);
   });
 
+  it('names a request\'s address key the same way it counts it, without counting it', () => {
+    const admission = admissionOf(1, 1);
+
+    expect(admission.addressKeyOf(request('10.0.0.2', '2001:db8:1:2::1'))).toBe('client:2001:db8:1:2::/64');
+    expect(admission.addressKeyOf(request('203.0.113.7'))).toBe('client:203.0.113.7');
+    expect(() => admission.admit(request('203.0.113.7'))).not.toThrow();
+  });
+
   it('forgets an address once its creations are past the window, though it never returns', () => {
     jest.useFakeTimers();
     try {

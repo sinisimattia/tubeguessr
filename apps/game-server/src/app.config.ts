@@ -7,6 +7,7 @@ import type { IPlaylistImportSource } from './playlists/IPlaylistImportSource';
 import { GameRoom } from './rooms/GameRoom';
 import { toRoomRefusal } from './rooms/toRoomRefusal';
 import { MathRandomSource } from './rounds/MathRandomSource';
+import type { GameRoomAuth } from './rooms/types/GameRoomAuth';
 import type { GameRoomServerOptions } from './rooms/types/GameRoomServerOptions';
 
 /**
@@ -49,21 +50,28 @@ export function createGameServerConfiguration(
    * `onAuth` on every HTTP matchmaking request, before a room is created or a seat reserved,
    * and only there is the request in reach; `onCreate` never sees it. The route tells a
    * creation from a join. A reconnection does not come through here at all.
+   *
+   * It also reads the client's address key, with the same reader the limit counts by, and
+   * hands it to the room as the seat's auth: a streamer room bars kicked viewers by it, and
+   * the WebSocket join that follows never sees this request.
    */
   class AdmittedGameRoom extends GameRoom {
     public static override async onAuth(
       _token: string,
       _options: unknown,
       context: AuthContext,
-    ): Promise<true> {
-      if (context.req !== undefined && CREATE_ROUTE.test(context.req.url ?? '')) {
+    ): Promise<GameRoomAuth> {
+      if (context.req === undefined) {
+        return { addressKey: null };
+      }
+      if (CREATE_ROUTE.test(context.req.url ?? '')) {
         try {
           roomCreation.admit(context.req);
         } catch (error) {
           throw toRoomRefusal(error);
         }
       }
-      return true;
+      return { addressKey: roomCreation.addressKeyOf(context.req) };
     }
   }
 

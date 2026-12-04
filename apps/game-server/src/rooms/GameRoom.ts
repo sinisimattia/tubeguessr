@@ -1,5 +1,6 @@
 import { Client, Room } from '@colyseus/core';
-import { GameClientMessage, RoomPhase } from '@tubeguessr/core/games/enums';
+import { StateView } from '@colyseus/schema';
+import { GameClientMessage, GameCloseCode, RoomPhase } from '@tubeguessr/core/games/enums';
 import { validateGameSettings } from '@tubeguessr/core/games/policies';
 import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
 import { normalizeNickname } from '../players/normalizeNickname';
@@ -8,15 +9,23 @@ import type { IRoundClock } from '../rounds/IRoundClock';
 import type { IRoundMessenger } from '../rounds/IRoundMessenger';
 import { RoundController } from '../rounds/RoundController';
 import { assertGameSettingsShape } from './assertGameSettingsShape';
+import { BarredFromRoomError } from './errors/BarredFromRoomError';
 import { GameRoomState } from './state/GameRoomState';
 import { PlayerState } from './state/PlayerState';
 import { toRoomRefusal } from './toRoomRefusal';
+import type { GameRoomAuth } from './types/GameRoomAuth';
 import type { GameRoomCreateOptions } from './types/GameRoomCreateOptions';
 import type { GameRoomJoinOptions } from './types/GameRoomJoinOptions';
 import type { GameRoomServerOptions } from './types/GameRoomServerOptions';
 
-/** The most players a room admits. */
+/** The most players a normal room admits. */
 const MAXIMUM_PLAYERS = 20;
+
+/** The most viewers a streamer room admits; the host's seat comes on top (RFC-0001 §5.7). */
+const MAXIMUM_VIEWERS = 300;
+
+/** How long a streamer room's round timer waits for slow thumbnails (RFC-0001 §5.7). */
+const STREAMER_THUMBNAIL_LOAD_CAP_MS = 5_000;
 
 /**
  * A game room: the lobby, its players and its host.
@@ -29,6 +38,13 @@ const MAXIMUM_PLAYERS = 20;
  * send, checks that only the host starts and moves the game on, and gives the controller
  * its clock: the room's own, which Colyseus clears when the room is disposed, so no round
  * timer outlives the room.
+ *
+ * A streamer room (RFC-0001 §5.7) seats its creator as a spectating host for up to 300
+ * viewers. Each client's `StateView` holds only the player entries it may see: a viewer
+ * their own, the host all of them (a normal room shows everyone everyone). Only the host
+ * starts (with at least one viewer connected), skips a round or kicks a viewer; a kicked
+ * viewer's address key is barred for the life of the room. The host is never replaced: when
+ * they leave, or do not come back within the reconnection window, the room closes for all.
  */
 export class GameRoom extends Room<GameRoomState> {
   /** The room admits this many players, and no more. */
@@ -39,6 +55,18 @@ export class GameRoom extends Room<GameRoomState> {
 
   /** Runs the rounds; made once the import and settings have been checked. */
   private roundController!: RoundController;
+
+  /** Whether this is a streamer room; fixed at creation. */
+  private streamerMode = false;
+
+  /** Streamer rooms: the address keys of kicked viewers, refused for as long as the room lives. */
+  private readonly barredAddressKeys = new Set<string>();
+
+  /** Streamer rooms: viewers the host removed, never given a seat back. */
+  private readonly kickedSessionIds = new Set<string>();
+
+  /** Each seat's address key, kept so a viewer who has dropped can still be barred. */
+  private readonly addressKeys = new Map<string, string>();
 
   /**
    * Checks the import and the settings, and fills in the state.
@@ -59,6 +87,10 @@ export class GameRoom extends Room<GameRoomState> {
         channelCount: playlistImport.channelCount,
       });
       this.reconnectionWindowSeconds = options.reconnectionWindowSeconds;
+      this.streamerMode = settings.streamerMode;
+      if (this.streamerMode) {
+        this.maxClients = MAXIMUM_VIEWERS + 1;
+      }
       this.setState(new GameRoomState());
       this.state.importId = playlistImport.id;
       const settingsState = this.state.settings;
@@ -69,6 +101,7 @@ export class GameRoom extends Room<GameRoomState> {
       settingsState.firstLockInCountdownEnabled = settings.firstLockInCountdownEnabled;
       settingsState.firstLockInCountdownSeconds = settings.firstLockInCountdownSeconds;
       settingsState.speedBonusEnabled = settings.speedBonusEnabled;
+      settingsState.streamerMode = settings.streamerMode;
       this.roundController = new RoundController({
         state: this.state,
         settings,
@@ -76,6 +109,7 @@ export class GameRoom extends Room<GameRoomState> {
         random: options.randomSource,
         clock: this.roundClock(),
         messenger: this.roundMessenger(),
+        thumbnailLoadCapMs: this.streamerMode ? STREAMER_THUMBNAIL_LOAD_CAP_MS : undefined,
       });
     } catch (error) {
       throw toRoomRefusal(error);
@@ -89,18 +123,28 @@ export class GameRoom extends Room<GameRoomState> {
       this.roundController.handleGuess(client.sessionId, message);
     });
     this.onMessage(GameClientMessage.Next, (client) => this.handleNext(client));
+    this.onMessage(GameClientMessage.Skip, (client) => this.handleSkip(client));
+    this.onMessage(GameClientMessage.Kick, (client, message: unknown) => {
+      this.handleKick(client, message);
+    });
   }
 
   /**
-   * Admits a player under a unique nickname; the first to join is host.
+   * Admits a player under a unique nickname; the first to join is host, and in a streamer
+   * room a spectator.
    *
-   * @param client - the player joining
+   * @param client - the player joining; its `auth` is the {@link GameRoomAuth} matchmaking read
    * @param options - what the player sent
-   * @throws {ServerError} `InvalidNicknameError` when the nickname is blank or not text
+   * @throws {ServerError} `BarredFromRoomError` when the host kicked a viewer from the same
+   * address key; `InvalidNicknameError` when the nickname is blank or not text
    */
   public onJoin(client: Client, options: GameRoomJoinOptions): void {
+    const addressKey = (client.auth as GameRoomAuth | undefined)?.addressKey ?? null;
     let nickname: string;
     try {
+      if (addressKey !== null && this.barredAddressKeys.has(addressKey)) {
+        throw new BarredFromRoomError();
+      }
       const requested = typeof options?.nickname === 'string' ? options.nickname : '';
       const taken = [...this.state.players.values()].map((player) => player.nickname);
       nickname = normalizeNickname(requested, taken);
@@ -110,10 +154,17 @@ export class GameRoom extends Room<GameRoomState> {
     const player = new PlayerState();
     player.nickname = nickname;
     player.connectedAt = Date.now();
-    this.state.players.set(client.sessionId, player);
     if (this.state.hostSessionId === '') {
       this.state.hostSessionId = client.sessionId;
+      player.spectator = this.streamerMode;
     }
+    this.state.players.set(client.sessionId, player);
+    if (addressKey !== null) {
+      this.addressKeys.set(client.sessionId, addressKey);
+    }
+    client.view = this.viewFor(client.sessionId);
+    this.showToOthers(client.sessionId, player);
+    this.countViewers();
     this.roundController.handlePlayerJoined(client.sessionId);
   }
 
@@ -125,27 +176,43 @@ export class GameRoom extends Room<GameRoomState> {
    * window, marked as not connected so the round does not wait on them; if they come back
    * they pick up where the game is, and if not they are removed as if they had left.
    *
+   * A streamer room's host is never replaced: their leaving on purpose, or not coming back
+   * within the window, closes the room for everyone with `GameCloseCode.ClosedByHost`.
+   *
    * @param client - the player whose socket closed
    * @param consented - whether they left on purpose
    */
   public async onLeave(client: Client, consented?: boolean): Promise<void> {
-    const player = this.state.players.get(client.sessionId);
+    const sessionId = client.sessionId;
+    const player = this.state.players.get(sessionId);
     if (player === undefined) {
       return;
     }
+    const isStreamerHost = this.streamerMode && sessionId === this.state.hostSessionId;
     if (!consented) {
       player.connected = false;
       this.roundController.handlePlayerDisconnected();
       try {
-        await this.allowReconnection(client, this.reconnectionWindowSeconds);
+        const reconnected = await this.allowReconnection(client, this.reconnectionWindowSeconds);
+        if (this.kickedSessionIds.has(sessionId)) {
+          reconnected.leave(GameCloseCode.Kicked);
+          return;
+        }
+        // A new connection needs its own view: the old one belonged to the old socket.
+        reconnected.view = this.viewFor(sessionId);
         player.connected = true;
-        this.roundController.handlePlayerReconnected(client.sessionId);
+        this.roundController.handlePlayerReconnected(sessionId);
         return;
       } catch {
         // The window closed, or the room is going away: the player is gone for good.
       }
     }
-    this.removePlayer(client.sessionId);
+    if (isStreamerHost) {
+      // Not awaited: the room's teardown waits for every onLeave to finish, this one included.
+      void this.disconnect(GameCloseCode.ClosedByHost);
+      return;
+    }
+    this.removePlayer(sessionId);
   }
 
   /**
@@ -169,10 +236,21 @@ export class GameRoom extends Room<GameRoomState> {
     this.roundController.start();
   }
 
-  /** Removes a player, and passes host to the oldest player left if the host went. */
+  /**
+   * Removes a player, and in a normal room passes host to the oldest player left if the
+   * host went. A streamer room's host is never removed this way: the room closes instead.
+   */
   private removePlayer(sessionId: string): void {
+    const player = this.state.players.get(sessionId);
+    if (player !== undefined) {
+      for (const other of this.clients) {
+        other.view?.remove(player);
+      }
+    }
     this.state.players.delete(sessionId);
-    if (this.state.hostSessionId === sessionId) {
+    this.addressKeys.delete(sessionId);
+    this.countViewers();
+    if (this.state.hostSessionId === sessionId && !this.streamerMode) {
       this.state.hostSessionId = pickNextHostSessionId(
         [...this.state.players.entries()].map(([candidateId, player]) => ({
           sessionId: candidateId,
@@ -187,7 +265,93 @@ export class GameRoom extends Room<GameRoomState> {
     if (client.sessionId !== this.state.hostSessionId || this.state.phase !== RoomPhase.Lobby) {
       return;
     }
+    if (this.streamerMode && !this.hasConnectedViewer()) {
+      return;
+    }
     this.startGame();
+  }
+
+  private hasConnectedViewer(): boolean {
+    for (const player of this.state.players.values()) {
+      if (!player.spectator && player.connected) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Streamer rooms: the host ends the running round without scoring it. */
+  private handleSkip(client: Client): void {
+    if (!this.streamerMode || client.sessionId !== this.state.hostSessionId) {
+      return;
+    }
+    this.roundController.skip();
+  }
+
+  /**
+   * Streamer rooms: the host removes a viewer at once, with no reconnection window, and
+   * bars the viewer's address key from the room. The host cannot be kicked; anything that
+   * does not name a viewer in the room is ignored.
+   */
+  private handleKick(client: Client, raw: unknown): void {
+    if (!this.streamerMode || client.sessionId !== this.state.hostSessionId) {
+      return;
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      return;
+    }
+    const targetSessionId = (raw as Record<string, unknown>).sessionId;
+    if (typeof targetSessionId !== 'string') {
+      return;
+    }
+    const target = this.state.players.get(targetSessionId);
+    if (target === undefined || target.spectator || targetSessionId === this.state.hostSessionId) {
+      return;
+    }
+    const addressKey = this.addressKeys.get(targetSessionId);
+    if (addressKey !== undefined) {
+      this.barredAddressKeys.add(addressKey);
+    }
+    this.kickedSessionIds.add(targetSessionId);
+    this.removePlayer(targetSessionId);
+    this.clients.getById(targetSessionId)?.leave(GameCloseCode.Kicked);
+  }
+
+  /**
+   * A fresh view for a client: every player in a normal room; in a streamer room every
+   * player for the host and only their own entry for a viewer.
+   */
+  private viewFor(sessionId: string): StateView {
+    const view = new StateView();
+    const seesEveryone = !this.streamerMode || sessionId === this.state.hostSessionId;
+    for (const [otherSessionId, player] of this.state.players) {
+      if (seesEveryone || otherSessionId === sessionId) {
+        view.add(player);
+      }
+    }
+    return view;
+  }
+
+  /** Adds a newcomer's entry to the views of the clients who may see it. */
+  private showToOthers(sessionId: string, player: PlayerState): void {
+    for (const other of this.clients) {
+      if (other.sessionId === sessionId || other.view === undefined) {
+        continue;
+      }
+      if (!this.streamerMode || other.sessionId === this.state.hostSessionId) {
+        other.view.add(player);
+      }
+    }
+  }
+
+  private countViewers(): void {
+    let viewers = 0;
+    for (const player of this.state.players.values()) {
+      if (!player.spectator) {
+        viewers += 1;
+      }
+    }
+    this.state.viewerCount = viewers;
   }
 
   private handleNext(client: Client): void {

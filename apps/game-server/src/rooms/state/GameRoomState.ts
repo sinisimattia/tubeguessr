@@ -1,4 +1,4 @@
-import { MapSchema, Schema, type } from '@colyseus/schema';
+import { MapSchema, Schema, type, view } from '@colyseus/schema';
 import { RoomPhase } from '@tubeguessr/core/games/enums';
 import { GameSettingsState } from './GameSettingsState';
 import { PlayerState } from './PlayerState';
@@ -9,8 +9,16 @@ export class GameRoomState extends Schema {
   @type('string') phase: RoomPhase = RoomPhase.Lobby;
   /** The session of the player who is host; an empty string only while no one is in the room. */
   @type('string') hostSessionId = '';
-  /** The players, keyed by session. */
-  @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  /**
+   * The players, keyed by session. Filtered per client: each client's `StateView` holds the
+   * entries it may see (every entry in a normal room; in a streamer room, a viewer's own
+   * and, for the host, all of them).
+   */
+  @view() @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  /** How many players are in the room who are not spectators. */
+  @type('number') viewerCount = 0;
+  /** How many of them have locked in a guess this round; 0 outside a round. */
+  @type('number') lockedInCount = 0;
   /** The settings the room was created with. */
   @type(GameSettingsState) settings = new GameSettingsState();
   /**

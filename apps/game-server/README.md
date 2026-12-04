@@ -15,7 +15,7 @@ round loop, from `start` to `game:finished`.
   `NotEnoughVideosError`, `ChannelModeNeedsSeveralChannelsError`,
   `PlaylistImportSourceUnavailableError`), with a numeric code that groups them: 4404 not
   found, 4422 refused, 4503 backend unavailable.
-- **Join** with `{ nickname }`. Up to 20 players. Nicknames are trimmed, cut to 24
+- **Join** with `{ nickname }`. Up to 20 players (300 viewers in a streamer room, below). Nicknames are trimmed, cut to 24
   characters and made unique (`Sam`, `Sam 2`); a blank one is refused with
   `InvalidNicknameError`.
 - **Host** is the first player to join. When the host leaves, the player who has been here
@@ -35,6 +35,35 @@ round loop, from `start` to `game:finished`.
   types, in `@tubeguessr/core/games/enums` and `@tubeguessr/core/games/types`.
 
 Rooms are private: they are joined by id, never listed.
+
+### Streamer rooms
+
+A room created with `settings.streamerMode: true` is a streamer room (RFC-0001 §5.7). The rules
+above hold, with these differences:
+
+- **The creator hosts and spectates** (`spectator: true` on their seat): they never guess, score
+  or appear in standings, and the round waits only on viewers. Up to **300 viewers** plus the
+  host. No viewer ever becomes host.
+- **Each client sees only what is theirs.** The `players` map is filtered per client with a
+  `StateView`: a viewer's state holds only their own seat, the host's holds every seat.
+  `viewerCount` and `lockedInCount` in the room state are shared by all.
+- **Messages per viewer, never per room.** No `guess:locked`. In Live visibility, a viewer who
+  has locked in gets `pick:summary` (the five most-picked answers), at most once a second; the
+  host never gets picks before the reveal, because the stream is public. Each client gets its
+  own `viewer:reveal` and `viewer:finished` (top 10 plus its own row and rank) instead of
+  `round:reveal` and `game:finished`.
+- **The thumbnail wait** is capped at 5 s instead of 15 s.
+- **`start`** needs at least one connected viewer. **`skip`** (host, during a round) ends the
+  round unscored and reveals it. **`kick`** `{ sessionId }` (host, on a viewer) closes that
+  viewer's connection with `4601`, gives them no reconnection window, and bars their address
+  from the room: a later join from it is refused with `4403` `BarredFromRoomError`. The address
+  is read in the static `onAuth`, the same way room creation reads it, so a wrong
+  `TRUST_PROXY` would bar everyone behind the proxy at once.
+- **When the host leaves on purpose**, or drops and is not back within the reconnection
+  window, the room closes for everyone with `4602`. Until then the game goes on to the next
+  reveal and waits there.
+
+Normal rooms ignore `skip` and `kick`.
 
 **Creating rooms is limited per address**: 20 an hour by default, counted in memory in a
 sliding window (`src/admission/`). Past it, `create` is refused with `4429`

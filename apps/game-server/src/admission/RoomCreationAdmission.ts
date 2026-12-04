@@ -1,6 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import proxyaddr from 'proxy-addr';
-import { clientAddressKey } from './clientAddressKey';
+import { createAddressKeyReader } from './createAddressKeyReader';
 import type { TrustProxySetting } from './parseTrustProxy';
 
 /** Raised when one address has created as many rooms as the window allows. */
@@ -47,17 +46,14 @@ export interface RoomCreationAdmissionOptions {
 export class RoomCreationAdmission {
   private readonly createdAt = new Map<string, number[]>();
 
-  private readonly trust: (address: string, hop: number) => boolean;
+  private readonly readAddressKey: (request: IncomingMessage) => string;
 
   private readonly now: () => number;
 
   private readonly sweepTimer: NodeJS.Timeout;
 
   public constructor(private readonly options: RoomCreationAdmissionOptions) {
-    const { trustProxy } = options;
-    if (trustProxy === false) this.trust = () => false;
-    else if (typeof trustProxy === 'number') this.trust = (_address, hop) => hop < trustProxy;
-    else this.trust = proxyaddr.compile(trustProxy);
+    this.readAddressKey = createAddressKeyReader(options.trustProxy);
     this.now = options.now ?? Date.now;
     this.sweepTimer = setInterval(() => this.sweep(), options.windowMs);
     this.sweepTimer.unref();
@@ -74,6 +70,16 @@ export class RoomCreationAdmission {
   }
 
   /**
+   * Reads a request's client address key, as {@link admit} counts it, without counting it.
+   *
+   * @param request - a matchmaking request
+   * @returns the client's address key
+   */
+  public addressKeyOf(request: IncomingMessage): string {
+    return this.readAddressKey(request);
+  }
+
+  /**
    * Counts one room creation from the request's client, or refuses it.
    *
    * @param request - the matchmaking request that would create the room
@@ -83,7 +89,7 @@ export class RoomCreationAdmission {
   public admit(request: IncomingMessage): void {
     const now = this.now();
     const since = now - this.options.windowMs;
-    const key = clientAddressKey(proxyaddr(request, this.trust));
+    const key = this.readAddressKey(request);
     const recent = (this.createdAt.get(key) ?? []).filter((at) => at > since);
     if (recent.length >= this.options.limit) {
       this.createdAt.set(key, recent);

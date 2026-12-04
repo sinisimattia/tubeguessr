@@ -3,19 +3,52 @@ import type { GameFinishedPayload, GuessLockedPayload, GuessRejectedPayload, Rou
 import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import {
   applyFirstLockInCountdown,
+  buildLeaderboard,
   pickRoundVideoIds,
+  rankStandings,
   scoreRound,
+  summarizePicks,
 } from '@tubeguessr/core/games/policies';
-import type { GameSettings, RoundGuess, RoundScore } from '@tubeguessr/core/games/types';
+import type {
+  GameSettings,
+  PickSummaryPayload,
+  RankedStanding,
+  RoundGuess,
+  RoundScore,
+  ViewerFinishedPayload,
+  ViewerRevealPayload,
+} from '@tubeguessr/core/games/types';
 import type { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
+import type { PlaylistVideoJSON } from '@tubeguessr/core/playlists/types';
 import type { GameRoomState } from '../rooms/state/GameRoomState';
 import type { IRoundClock } from './IRoundClock';
 import type { IRoundMessenger } from './IRoundMessenger';
 import type { IRoundTimer } from './IRoundTimer';
 import type { RoundControllerOptions } from './types/RoundControllerOptions';
 
-/** The longest the round timer waits for every thumbnail to load (RFC-0001 §5.6). */
+/** The longest the round timer waits for every thumbnail to load (RFC-0001 §5.6), unless told otherwise. */
 const THUMBNAIL_LOAD_CAP_MS = 15_000;
+
+/** Streamer rooms: the shortest gap between two pick summaries to every locked-in viewer. */
+const PICK_SUMMARY_INTERVAL_MS = 1_000;
+
+/** Streamer rooms: how many of the most-picked answers a pick summary carries. */
+const PICK_SUMMARY_SIZE = 5;
+
+/** Streamer rooms: how many rows a top list keeps. */
+const LEADERBOARD_SIZE = 10;
+
+/** One viewer's own result for a round, as their `viewer:reveal` carries it. */
+type ViewerRoundResult = NonNullable<ViewerRevealPayload['own']>;
+
+/** What a streamer room's reveal is built from, kept to send it again to whoever comes back. */
+interface StreamerReveal {
+  answer: PlaylistVideoJSON;
+  skipped: boolean;
+  ranked: RankedStanding[];
+  picks: PickSummaryPayload;
+  results: Map<string, ViewerRoundResult>;
+}
 
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -28,7 +61,13 @@ const MILLISECONDS_PER_SECOND = 1000;
  *
  * It knows nothing of sockets. The room hands it the synced state, a clock and a way to
  * send messages, and forwards what clients send; whether a client may send it (the host,
- * for `next`) is the room's check.
+ * for `next` and `skip`) is the room's check.
+ *
+ * In a streamer room (RFC-0001 §5.7) the spectating host is never waited on, scored or
+ * ranked and cannot guess; lock-ins are counted in the state instead of announced; Live
+ * visibility sends a capped pick summary, at most once a second, to viewers who have locked
+ * in; and the reveal and the end are sent to each client as that client sees them. A normal
+ * room's messages are exactly what they always were.
  */
 export class RoundController {
   private readonly state: GameRoomState;
@@ -38,6 +77,7 @@ export class RoundController {
   private readonly videosById = new Map<string, PlaylistVideo>();
   private readonly channelIds = new Set<string>();
   private readonly roundVideoIds: readonly string[];
+  private readonly thumbnailLoadCapMs: number;
 
   private currentVideo: PlaylistVideo | null = null;
   private readonly loadedSessionIds = new Set<string>();
@@ -51,6 +91,14 @@ export class RoundController {
   private lastReveal: RoundRevealPayload | null = null;
   /** The final standings, shown again to a player who comes back after the game. */
   private finishedPayload: GameFinishedPayload | null = null;
+  /** Streamer rooms: when the pick summary last went to every locked-in viewer. */
+  private pickSummarySentAt: number | null = null;
+  /** Streamer rooms: the pick summary waiting for its interval to pass. */
+  private pickSummaryTimer: IRoundTimer | null = null;
+  /** Streamer rooms: the last reveal, shown again to whoever comes back during it. */
+  private lastStreamerReveal: StreamerReveal | null = null;
+  /** Streamer rooms: the final ranking, shown again to whoever comes back after the game. */
+  private finalRanking: RankedStanding[] | null = null;
 
   /**
    * Picks the game's videos up front, one per round, without repeats.
@@ -64,6 +112,7 @@ export class RoundController {
     this.settings = options.settings;
     this.clock = options.clock;
     this.messenger = options.messenger;
+    this.thumbnailLoadCapMs = options.thumbnailLoadCapMs ?? THUMBNAIL_LOAD_CAP_MS;
     for (const video of options.videos) {
       this.videosById.set(video.videoId, video);
       this.channelIds.add(video.channelId);
@@ -93,6 +142,19 @@ export class RoundController {
     this.thumbnailWait = null;
     this.roundTimer?.clear();
     this.roundTimer = null;
+    this.clearPickSummaryTimer();
+  }
+
+  /**
+   * Streamer rooms: ends the running round at once, thumbnail wait included, and goes to
+   * its reveal. Nobody scores it, and it still counts as one of the game's rounds.
+   * Ignored outside a round and in a normal room.
+   */
+  public skip(): void {
+    if (this.stopped || !this.settings.streamerMode || this.state.phase !== RoomPhase.Round) {
+      return;
+    }
+    this.endRound(true);
   }
 
   /**
@@ -115,7 +177,7 @@ export class RoundController {
     if ((raw as Record<string, unknown>).roundIndex !== this.state.roundIndex) {
       return;
     }
-    if (!this.state.players.has(sessionId)) {
+    if (!this.state.players.has(sessionId) || this.isSpectator(sessionId)) {
       return;
     }
     this.loadedSessionIds.add(sessionId);
@@ -135,6 +197,9 @@ export class RoundController {
    */
   public handleGuess(sessionId: string, raw: unknown): void {
     if (this.stopped || !this.isAcceptingGuesses() || !this.state.players.has(sessionId)) {
+      return;
+    }
+    if (this.isSpectator(sessionId)) {
       return;
     }
     if (this.guessesBySessionId.has(sessionId)) {
@@ -158,8 +223,13 @@ export class RoundController {
     if (player !== undefined) {
       player.hasLockedIn = true;
     }
+    this.state.lockedInCount = this.guessesBySessionId.size;
     if (this.settings.guessVisibility === GuessVisibility.Live) {
-      this.announceLiveLockIn(sessionId, guess);
+      if (this.settings.streamerMode) {
+        this.announceStreamerLockIn(sessionId);
+      } else {
+        this.announceLiveLockIn(sessionId, guess);
+      }
     }
     if (this.endRoundIfEveryoneLockedIn()) {
       return;
@@ -207,6 +277,9 @@ export class RoundController {
   public handlePlayerLeft(sessionId: string): void {
     this.loadedSessionIds.delete(sessionId);
     this.guessesBySessionId.delete(sessionId);
+    if (this.state.phase === RoomPhase.Round) {
+      this.state.lockedInCount = this.guessesBySessionId.size;
+    }
     this.reconsiderWaits();
   }
 
@@ -227,10 +300,18 @@ export class RoundController {
    * final standings.
    * Never anything about the answer before the reveal.
    *
+   * In a streamer room, the same moments as that client sees them: their own reveal or
+   * final standing, or the round and, if they had locked in with Live visibility, the
+   * current pick summary. Never a `guess:locked`.
+   *
    * @param sessionId - the player who came back; connected again in the state
    */
   public handlePlayerReconnected(sessionId: string): void {
     if (this.stopped) {
+      return;
+    }
+    if (this.settings.streamerMode) {
+      this.catchUpInStreamerRoom(sessionId);
       return;
     }
     if (this.state.phase === RoomPhase.Reveal && this.lastReveal !== null) {
@@ -273,11 +354,44 @@ export class RoundController {
     this.endRoundIfEveryoneLockedIn();
   }
 
-  /** The players the round waits on: everyone whose connection is open. */
+  /** The players the round waits on: everyone who plays and whose connection is open. */
   private connectedSessionIds(): string[] {
     return [...this.state.players.entries()]
-      .filter(([, player]) => player.connected)
+      .filter(([, player]) => player.connected && !player.spectator)
       .map(([sessionId]) => sessionId);
+  }
+
+  private isSpectator(sessionId: string): boolean {
+    return this.state.players.get(sessionId)?.spectator === true;
+  }
+
+  private catchUpInStreamerRoom(sessionId: string): void {
+    if (this.state.phase === RoomPhase.Reveal && this.lastStreamerReveal !== null) {
+      // The round first, so the client knows which round this reveals (and whether the last).
+      this.messenger.send(sessionId, GameServerMessage.RoundStart, this.roundStartPayload());
+      this.messenger.send(
+        sessionId,
+        GameServerMessage.ViewerReveal,
+        this.viewerRevealFor(this.lastStreamerReveal, sessionId),
+      );
+      return;
+    }
+    if (this.state.phase === RoomPhase.Finished && this.finalRanking !== null) {
+      this.messenger.send(
+        sessionId,
+        GameServerMessage.ViewerFinished,
+        this.viewerFinishedFor(this.finalRanking, sessionId),
+      );
+      return;
+    }
+    this.handlePlayerJoined(sessionId);
+    if (
+      this.state.phase === RoomPhase.Round
+      && this.settings.guessVisibility === GuessVisibility.Live
+      && this.guessesBySessionId.has(sessionId)
+    ) {
+      this.messenger.send(sessionId, GameServerMessage.PickSummary, this.currentPickSummary());
+    }
   }
 
   private startRound(roundIndex: number): void {
@@ -286,14 +400,17 @@ export class RoundController {
     this.guessesBySessionId.clear();
     this.timerStartedAt = null;
     this.roundEndsAt = 0;
+    this.pickSummarySentAt = null;
+    this.clearPickSummaryTimer();
     this.state.phase = RoomPhase.Round;
     this.state.roundIndex = roundIndex;
     this.state.roundEndsAt = 0;
+    this.state.lockedInCount = 0;
     for (const player of this.state.players.values()) {
       player.hasLockedIn = false;
     }
     this.messenger.broadcast(GameServerMessage.RoundStart, this.roundStartPayload());
-    this.thumbnailWait = this.clock.setTimeout(() => this.startTimer(), THUMBNAIL_LOAD_CAP_MS);
+    this.thumbnailWait = this.clock.setTimeout(() => this.startTimer(), this.thumbnailLoadCapMs);
   }
 
   private roundStartPayload(): RoundStartPayload {
@@ -418,6 +535,81 @@ export class RoundController {
     }
   }
 
+  /**
+   * Streamer rooms, Live visibility: the viewer who just locked in gets the summary now;
+   * every locked-in viewer gets it at most once per interval, the last change included.
+   * The host never does: they cannot lock in, and the audience watches their screen.
+   */
+  private announceStreamerLockIn(sessionId: string): void {
+    const now = this.clock.now();
+    if (this.pickSummaryTimer !== null) {
+      this.messenger.send(sessionId, GameServerMessage.PickSummary, this.currentPickSummary());
+      return;
+    }
+    const intervalPassed = this.pickSummarySentAt === null
+      || now - this.pickSummarySentAt >= PICK_SUMMARY_INTERVAL_MS;
+    if (intervalPassed) {
+      this.sendPickSummaryToLockedIn();
+      return;
+    }
+    this.messenger.send(sessionId, GameServerMessage.PickSummary, this.currentPickSummary());
+    this.pickSummaryTimer = this.clock.setTimeout(() => {
+      this.pickSummaryTimer = null;
+      if (!this.stopped && this.state.phase === RoomPhase.Round) {
+        this.sendPickSummaryToLockedIn();
+      }
+    }, (this.pickSummarySentAt as number) + PICK_SUMMARY_INTERVAL_MS - now);
+  }
+
+  private sendPickSummaryToLockedIn(): void {
+    this.pickSummarySentAt = this.clock.now();
+    const payload = this.currentPickSummary();
+    for (const sessionId of this.guessesBySessionId.keys()) {
+      this.messenger.send(sessionId, GameServerMessage.PickSummary, payload);
+    }
+  }
+
+  private clearPickSummaryTimer(): void {
+    this.pickSummaryTimer?.clear();
+    this.pickSummaryTimer = null;
+  }
+
+  /** The round's picks so far, capped; the guesses map keeps lock-in order. */
+  private currentPickSummary(): PickSummaryPayload {
+    const viewerCount = [...this.state.players.values()]
+      .filter((player) => !player.spectator)
+      .length;
+    return summarizePicks([...this.guessesBySessionId.values()], viewerCount, PICK_SUMMARY_SIZE);
+  }
+
+  /** Every non-spectator, ranked by score and then by when they joined. */
+  private rankViewers(): RankedStanding[] {
+    return rankStandings(
+      [...this.state.players.entries()]
+        .filter(([, player]) => !player.spectator)
+        .map(([sessionId, player]) => ({
+          sessionId,
+          nickname: player.nickname,
+          score: player.score,
+          joinedAt: new Date(player.connectedAt),
+        })),
+    );
+  }
+
+  private viewerRevealFor(reveal: StreamerReveal, sessionId: string): ViewerRevealPayload {
+    return {
+      answer: reveal.answer,
+      skipped: reveal.skipped,
+      leaderboard: buildLeaderboard(reveal.ranked, sessionId, LEADERBOARD_SIZE),
+      own: reveal.results.get(sessionId) ?? null,
+      picks: reveal.picks,
+    };
+  }
+
+  private viewerFinishedFor(ranked: RankedStanding[], sessionId: string): ViewerFinishedPayload {
+    return { leaderboard: buildLeaderboard(ranked, sessionId, LEADERBOARD_SIZE) };
+  }
+
   /** @returns whether the round ended */
   private endRoundIfEveryoneLockedIn(): boolean {
     const waitingOn = this.connectedSessionIds();
@@ -433,7 +625,8 @@ export class RoundController {
     return true;
   }
 
-  private endRound(): void {
+  /** @param skipped - whether the host skipped the round (streamer rooms), so nobody scores */
+  private endRound(skipped = false): void {
     if (this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
       return;
     }
@@ -441,6 +634,11 @@ export class RoundController {
     this.thumbnailWait = null;
     this.roundTimer?.clear();
     this.roundTimer = null;
+    this.clearPickSummaryTimer();
+    if (this.settings.streamerMode) {
+      this.revealToEachClient(this.currentVideo, skipped);
+      return;
+    }
     const video = this.currentVideo;
     const answer = { videoId: video.videoId, channelId: video.channelId };
     const scores: Record<string, RoundScore> = {};
@@ -461,8 +659,54 @@ export class RoundController {
     this.messenger.broadcast(GameServerMessage.RoundReveal, payload);
   }
 
+  /**
+   * Streamer rooms: scores the viewers (unless skipped) and sends every client their own
+   * reveal. Each carries the top list, never one entry per viewer.
+   */
+  private revealToEachClient(video: PlaylistVideo, skipped: boolean): void {
+    const answer = { videoId: video.videoId, channelId: video.channelId };
+    const results = new Map<string, ViewerRoundResult>();
+    for (const [sessionId, player] of this.state.players) {
+      if (player.spectator) {
+        continue;
+      }
+      const guess = this.guessesBySessionId.get(sessionId) ?? null;
+      const scored = skipped ? null : guess;
+      const score = scoreRound(scored, answer, this.settings, this.roundDurationMs());
+      player.score += score.total;
+      results.set(sessionId, {
+        score,
+        videoId: guess === null ? null : guess.videoId,
+        channelId: guess === null ? null : guess.channelId,
+      });
+    }
+    this.state.phase = RoomPhase.Reveal;
+    this.state.roundEndsAt = 0;
+    const reveal: StreamerReveal = {
+      answer: video.toJSON(),
+      skipped,
+      ranked: this.rankViewers(),
+      picks: this.currentPickSummary(),
+      results,
+    };
+    this.lastStreamerReveal = reveal;
+    for (const sessionId of this.state.players.keys()) {
+      const payload = this.viewerRevealFor(reveal, sessionId);
+      this.messenger.send(sessionId, GameServerMessage.ViewerReveal, payload);
+    }
+  }
+
   private finish(): void {
     this.state.phase = RoomPhase.Finished;
+    if (this.settings.streamerMode) {
+      const ranked = this.rankViewers();
+      this.finalRanking = ranked;
+      for (const sessionId of this.state.players.keys()) {
+        const payload = this.viewerFinishedFor(ranked, sessionId);
+        this.messenger.send(sessionId, GameServerMessage.ViewerFinished, payload);
+      }
+      return;
+    }
     const standings = [...this.state.players.entries()]
       .sort(([, first], [, second]) => (
         second.score - first.score || first.connectedAt - second.connectedAt
