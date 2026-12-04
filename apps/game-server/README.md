@@ -20,13 +20,19 @@ round loop, from `start` to `game:finished`.
   `InvalidNicknameError`.
 - **Host** is the first player to join. When the host leaves, the player who has been here
   longest takes over.
+- **Reconnection.** A player who leaves on purpose is removed at once. One whose connection
+  drops (a reload, a phone switching apps) keeps their seat, score and host role for 20 s
+  (`allowReconnection`), shown as `connected: false` in the state; rounds do not wait on them
+  meanwhile. Coming back with the room's reconnection token, they are sent what a mid-round
+  joiner gets plus their own lock-in (and, in Live visibility, the picks they had seen), or
+  the reveal or final standings they missed. Never anything about the answer early.
 - **`start`** is accepted from the host in the lobby only, and begins the first round.
 - **Rounds** are run by `RoundController` (`src/rounds/`), on the room's own clock. A round
   sends its thumbnail and nothing else about the video until `round:reveal`; the timer
   starts once every player has sent `thumbnail:loaded`, or after 15 s; guesses are checked
   against the import and scored with core's rules; `next` (host only) moves on. The message
-  protocol is the `GameRoomMessage` (client to server) and `RoundServerMessage` (server to
-  client) enums, with payload types in `src/rounds/types/`.
+  protocol is core's: the `GameClientMessage` and `GameServerMessage` enums and their payload
+  types, in `@tubeguessr/core/games/enums` and `@tubeguessr/core/games/types`.
 
 Rooms are private: they are joined by id, never listed.
 

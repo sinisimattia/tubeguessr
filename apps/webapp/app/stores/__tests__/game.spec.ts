@@ -129,6 +129,33 @@ describe('game store', () => {
       expect(readRoomReconnection('room-1')).toBeNull();
     });
 
+    it('does not try to get back into a room the server closed on purpose', async () => {
+      const store = useGameStore();
+      const closed = fakeGameRoom('room-1', SELF);
+      store.adoptRoom(closed.room, 'Ada', SERVER_URL);
+
+      closed.drop(4000);
+      await vi.waitFor(() => expect(store.connectionLost).toBe(true));
+
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+      expect(store.reconnecting).toBe(false);
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
+    it('gives up on an attempt that never answers, and still reports the loss in time', async () => {
+      vi.useFakeTimers();
+      const store = useGameStore();
+      const dropped = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockReturnValue(new Promise(() => undefined));
+      store.adoptRoom(dropped.room, 'Ada', SERVER_URL);
+
+      dropped.drop();
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(store.reconnecting).toBe(false);
+      expect(store.connectionLost).toBe(true);
+    });
+
     it('stops trying once the player leaves', async () => {
       vi.useFakeTimers();
       const store = useGameStore();
@@ -166,11 +193,29 @@ describe('game store', () => {
       expect(fetchers.reconnectGame).not.toHaveBeenCalled();
     });
 
+    it('tries resuming more than once before giving up', async () => {
+      vi.useFakeTimers();
+      const back = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame
+        .mockRejectedValueOnce(unavailable())
+        .mockResolvedValueOnce(back.room);
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Ada' });
+
+      const resumed = useGameStore().resume('room-1', SERVER_URL);
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      await expect(resumed).resolves.toBe(true);
+      expect(fetchers.reconnectGame).toHaveBeenCalledTimes(2);
+    });
+
     it('forgets a room it can no longer resume', async () => {
+      vi.useFakeTimers();
       fetchers.reconnectGame.mockRejectedValue(unavailable());
       saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Ada' });
 
-      await expect(useGameStore().resume('room-1', SERVER_URL)).resolves.toBe(false);
+      const resumed = useGameStore().resume('room-1', SERVER_URL);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(resumed).resolves.toBe(false);
 
       expect(useGameStore().room).toBeNull();
       expect(readRoomReconnection('room-1')).toBeNull();

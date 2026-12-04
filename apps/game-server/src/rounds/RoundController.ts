@@ -213,19 +213,18 @@ export class RoundController {
   /**
    * Stops waiting on a player whose connection dropped. They stay in the game, keeping a
    * guess they already locked in, but neither the thumbnail wait nor the "everyone locked in"
-   * end waits for them while they are away.
-   *
-   * @param sessionId - the player who dropped; still in the state, marked not connected
+   * end waits for them while they are away. The state already marks who is away, which is
+   * where the waits read it from.
    */
-  public handlePlayerDisconnected(sessionId: string): void {
-    void sessionId; // the state already says who is away; the waits read it from there
+  public handlePlayerDisconnected(): void {
     this.reconsiderWaits();
   }
 
   /**
    * Brings a player who reconnected up to date with where the game is: the round's
    * thumbnail and deadline (and, if they had locked in, their own pick, plus in Live
-   * visibility the picks they had seen), the reveal they missed, or the final standings.
+   * visibility the picks they had seen), the reveal they missed (after its round), or the
+   * final standings.
    * Never anything about the answer before the reveal.
    *
    * @param sessionId - the player who came back; connected again in the state
@@ -235,6 +234,8 @@ export class RoundController {
       return;
     }
     if (this.state.phase === RoomPhase.Reveal && this.lastReveal !== null) {
+      // The round first, so the client knows which round this reveals (and whether the last).
+      this.messenger.send(sessionId, GameServerMessage.RoundStart, this.roundStartPayload());
       this.messenger.send(sessionId, GameServerMessage.RoundReveal, this.lastReveal);
       return;
     }

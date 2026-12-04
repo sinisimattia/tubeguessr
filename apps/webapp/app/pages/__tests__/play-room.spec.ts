@@ -132,8 +132,12 @@ describe('play/[roomId].vue', () => {
       saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Grace' });
 
       const wrapper = await mountSettled();
+      // It tries twice, a second apart, before giving the seat up.
+      await vi.waitFor(() => expect(wrapper.find('#room-nickname').exists()).toBe(true), {
+        timeout: 3_000,
+      });
 
-      expect(wrapper.find('#room-nickname').exists()).toBe(true);
+      expect(fetchers.reconnectGame).toHaveBeenCalledTimes(2);
       expect(wrapper.text()).not.toContain('game.errors.');
       expect(readRoomReconnection('room-1')).toBeNull();
     });

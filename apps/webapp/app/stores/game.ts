@@ -37,15 +37,57 @@ import {
 export const GUESS_ANSWER_TIMEOUT_MILLISECONDS = 5_000;
 
 /**
- * When to try reconnecting after the connection drops, in milliseconds after the drop
- * (each delay waits from the end of the previous attempt). About 15 s in all: inside the
- * game server's 20 s reconnection window, so the last try still finds the seat held.
+ * When to try reconnecting after the connection drops, in milliseconds (each delay waits
+ * from the end of the previous attempt). With every attempt capped at
+ * {@link RECONNECT_ATTEMPT_TIMEOUT_MILLISECONDS}, the last one starts by 16 s and ends by
+ * 19 s: inside the game server's 20 s reconnection window, so it still finds the seat held.
  */
-const RECONNECT_DELAYS_MILLISECONDS: readonly number[] = [0, 1_000, 2_000, 4_000, 8_000];
+const RECONNECT_DELAYS_MILLISECONDS: readonly number[] = [0, 1_000, 2_000, 4_000];
+
+/**
+ * How long one reconnection attempt may take before the store stops waiting for it. Short
+ * enough that a hanging request cannot push the later tries past the server's window.
+ */
+const RECONNECT_ATTEMPT_TIMEOUT_MILLISECONDS = 3_000;
+
+/** When to try resuming a room after a reload: twice, a second apart. */
+const RESUME_DELAYS_MILLISECONDS: readonly number[] = [0, 1_000];
+
+/**
+ * The close code of a leave the server meant (the room was closed on purpose): there is no
+ * seat to come back to, so the store does not try.
+ */
+const CONSENTED_CLOSE_CODE = 4000;
 
 /** Resolves after a delay; at once for 0. */
 function wait(milliseconds: number): Promise<void> {
+  if (milliseconds === 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+/**
+ * One reconnection attempt, abandoned after {@link RECONNECT_ATTEMPT_TIMEOUT_MILLISECONDS}.
+ * A connection that arrives after it was abandoned is left at once, so it never becomes a
+ * second player.
+ */
+async function attemptReconnect(serverUrl: string, token: string): Promise<GameRoom> {
+  let abandoned = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const attempt = reconnectGame(serverUrl, token).then((back) => {
+    if (abandoned) void back.leave();
+    return back;
+  });
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abandoned = true;
+      reject(new Error('reconnection attempt timed out'));
+    }, RECONNECT_ATTEMPT_TIMEOUT_MILLISECONDS);
+  });
+  try {
+    return await Promise.race([attempt, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -265,8 +307,8 @@ export const useGameStore = defineStore('game', () => {
         finalStandings.value = message.standings;
         reveal.value = null;
       },
-      left: () => {
-        if (isHeld()) void recover(joined);
+      left: (code) => {
+        if (isHeld()) void recover(joined, code);
       },
     });
   }
@@ -304,12 +346,14 @@ export const useGameStore = defineStore('game', () => {
 
   /**
    * Tries to get back into a room whose connection dropped, a few times over the server's
-   * reconnection window. Gives up quietly if the tab lets go of the room meanwhile.
+   * reconnection window. Gives up quietly if the tab lets go of the room meanwhile, and
+   * does not try at all when the server closed the room on purpose.
    */
-  async function recover(dropped: GameRoom): Promise<void> {
+  async function recover(dropped: GameRoom, closeCode: number): Promise<void> {
     const url = serverUrl;
-    if (url === null) {
+    if (url === null || closeCode === CONSENTED_CLOSE_CODE) {
       connectionLost.value = true;
+      forgetRoomReconnection(dropped.roomId);
       return;
     }
     const joinedAs = nickname.value ?? '';
@@ -318,7 +362,7 @@ export const useGameStore = defineStore('game', () => {
       await wait(delay);
       if (room.value !== dropped) return;
       try {
-        const back = await reconnectGame(url, dropped.reconnectionToken);
+        const back = await attemptReconnect(url, dropped.reconnectionToken);
         if (room.value !== dropped) {
           void back.leave();
           return;
@@ -346,14 +390,19 @@ export const useGameStore = defineStore('game', () => {
   async function resume(targetRoomId: string, gameServerUrl: string): Promise<boolean> {
     const kept = readRoomReconnection(targetRoomId);
     if (kept === null) return false;
-    try {
-      const back = await reconnectGame(gameServerUrl, kept.token);
-      adoptRoom(back, kept.nickname, gameServerUrl);
-      return true;
-    } catch {
-      forgetRoomReconnection(targetRoomId);
-      return false;
+    // More than one try: the server may not yet have noticed the reloaded page's old socket.
+    for (const delay of RESUME_DELAYS_MILLISECONDS) {
+      await wait(delay);
+      try {
+        const back = await attemptReconnect(gameServerUrl, kept.token);
+        adoptRoom(back, kept.nickname, gameServerUrl);
+        return true;
+      } catch {
+        // Not back yet: the next delay, or giving up.
+      }
     }
+    forgetRoomReconnection(targetRoomId);
+    return false;
   }
 
   /** Leaves the room and forgets it, here and in this tab's storage. Does nothing when there is none. */

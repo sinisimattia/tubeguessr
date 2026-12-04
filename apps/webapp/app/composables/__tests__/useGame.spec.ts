@@ -85,10 +85,19 @@ describe('useGame', () => {
       expect(isInRoom('room-1')).toBe(true);
     });
 
-    it('says when the connection is being recovered', () => {
-      const { reconnecting } = useGame();
-
+    it('says when the connection is being recovered', async () => {
+      const fake = fakeGameRoom('room-1');
+      fetchers.joinGame.mockResolvedValue(fake.room);
+      fetchers.reconnectGame.mockReturnValue(new Promise(() => undefined));
+      const { join, reconnecting } = useGame();
+      await join('room-1', 'Grace');
       expect(reconnecting.value).toBe(false);
+
+      fake.drop();
+
+      expect(reconnecting.value).toBe(true);
+      await vi.waitFor(() => expect(fetchers.reconnectGame)
+        .toHaveBeenCalledWith('ws://game.test', fake.room.reconnectionToken));
     });
   });
 

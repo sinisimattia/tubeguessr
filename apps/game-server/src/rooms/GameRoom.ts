@@ -135,7 +135,7 @@ export class GameRoom extends Room<GameRoomState> {
     }
     if (!consented) {
       player.connected = false;
-      this.roundController.handlePlayerDisconnected(client.sessionId);
+      this.roundController.handlePlayerDisconnected();
       try {
         await this.allowReconnection(client, this.reconnectionWindowSeconds);
         player.connected = true;

@@ -255,6 +255,48 @@ describe('GameRoom reconnection', () => {
 
     const [again] = await waitForMessage(back.received, GameServerMessage.RoundReveal);
     expect(again).toEqual(reveal);
+    // The round it reveals comes first, so the client knows which round (and whether the last).
+    const types = back.received.map((message) => message.type);
+    expect(types.indexOf(GameServerMessage.RoundStart)).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf(GameServerMessage.RoundStart))
+      .toBeLessThan(types.indexOf(GameServerMessage.RoundReveal));
+  });
+
+  it('does not let a dropped player hold up the thumbnail wait', async () => {
+    const room = await createRoom();
+    const host = await join(room, 'Host');
+    const guest = await join(room, 'Guest');
+    host.client.send('start');
+    await waitForMessage(host.received, GameServerMessage.RoundStart);
+    await waitForMessage(guest.received, GameServerMessage.RoundStart);
+    host.client.send('thumbnail:loaded', { roundIndex: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(room.state.roundEndsAt).toBe(0);
+
+    await drop(room, guest.client);
+
+    await waitForMessage(host.received, GameServerMessage.RoundTimer);
+  });
+
+  it('in Live visibility, gives a locked-in player who comes back the picks they had seen', async () => {
+    const room = await createRoom({ guessVisibility: GuessVisibility.Live });
+    const host = await join(room, 'Host');
+    const guest = await join(room, 'Guest');
+    const third = await join(room, 'Third');
+    await startAndLoad([host, guest, third]);
+    host.client.send('guess', { videoId: SECOND.videoId });
+    await waitFor(() => room.state.players.get(host.client.sessionId)?.hasLockedIn === true, 'host');
+    guest.client.send('guess', { videoId: ANSWER.videoId });
+    await waitFor(() => room.state.players.get(guest.client.sessionId)?.hasLockedIn === true, 'guest');
+
+    const token = await drop(room, guest.client);
+    const back = await reconnect(token);
+
+    const locked = await waitForMessage(back.received, GameServerMessage.GuessLocked, 2);
+    expect(locked).toEqual(expect.arrayContaining([
+      { sessionId: host.client.sessionId, videoId: SECOND.videoId, channelId: SECOND.channelId },
+      { sessionId: guest.client.sessionId, videoId: ANSWER.videoId, channelId: ANSWER.channelId },
+    ]));
   });
 
   it('shows the final standings again to a player who comes back after the game', async () => {

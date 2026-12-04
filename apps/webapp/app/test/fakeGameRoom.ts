@@ -38,8 +38,12 @@ export interface FakeGameRoom {
   readonly deliver: (type: string, message: unknown) => void;
   /** Replaces the state and tells every state listener. */
   readonly changeState: (change: (state: FakeRoomState) => void) => void;
-  /** Closes the connection from the server's side. */
-  readonly drop: () => void;
+  /**
+   * Closes the connection from the server's side.
+   *
+   * @param code - the WebSocket close code; 1006 (abnormal closure) unless given
+   */
+  readonly drop: (code?: number) => void;
   /** The message types something registered for. */
   readonly registeredTypes: () => string[];
 }
@@ -120,8 +124,8 @@ export function fakeGameRoom(roomId = 'room-1', sessionId = 'session-self'): Fak
       change(state);
       for (const listener of stateListeners) listener(state);
     },
-    drop() {
-      for (const listener of leaveListeners) listener(1006);
+    drop(code = 1006) {
+      for (const listener of leaveListeners) listener(code);
     },
     registeredTypes: () => [...handlers.keys()],
   };

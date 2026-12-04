@@ -16,9 +16,10 @@ import { buildRevealRows } from '~/utils/buildRevealRows';
  *
  * **One connection per tab.** A host arrives from `/play/new` with the room already open in
  * the store and uses it; a tab that was in the room before a reload comes back in as the
- * same player; anyone else arriving by link is asked for a nickname and joins. The room
- * is left when the page goes away, so a closed tab or a navigation elsewhere stops counting
- * as a player.
+ * same player; anyone else arriving by link is asked for a nickname and joins. Navigating
+ * elsewhere leaves the room on purpose, which the server acts on at once. A closed or
+ * reloaded tab drops the connection instead: the server keeps that player's seat, score and
+ * host role for its short reconnection window, and a reload comes back into it.
  *
  * **Search runs over the import's own videos**, read from the backend by the id the room's
  * state carries: the room never sends titles or channels before a reveal.

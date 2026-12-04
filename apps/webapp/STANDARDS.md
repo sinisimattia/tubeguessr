@@ -145,6 +145,11 @@ app/components/**/*.vue · app/pages/**/*.vue   ← call composables only
   (`apps/backend/src/auth/refresh-cookie.ts`), so nothing on this side can read it; a request
   that needs it is marked `withCookie`, which is what becomes `credentials: 'include'` in
   `app/fetchers/client.ts`.
+  *Not a credential in this sense:* a game room's **reconnection token**
+  (`app/utils/roomReconnection.ts`) is kept in `sessionStorage`. It identifies no account and
+  grants nothing beyond a seat in one room for the game server's 20 s reconnection window, and
+  surviving a reload is its whole purpose, which memory cannot do. An XSS that reads it could
+  take that seat for that window; that is the accepted cost.
 
   Two consequences the code handles rather than discovers. A full page load starts with no
   access credential and has to renew during SSR — `app/plugins/auth-init.server.ts` copies the
