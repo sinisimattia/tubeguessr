@@ -19,7 +19,10 @@ describe('HttpPlaylistImportSource', () => {
 
     const playlistImport = await source.read('abc');
 
-    expect(fetchFunction).toHaveBeenCalledWith('http://backend:3000/playlist-imports/abc');
+    expect(fetchFunction).toHaveBeenCalledWith(
+      'http://backend:3000/playlist-imports/abc',
+      expect.any(AbortSignal),
+    );
     expect(playlistImport.id).toBe('abc');
     expect(playlistImport.channelCount).toBe(2);
   });
@@ -29,7 +32,10 @@ describe('HttpPlaylistImportSource', () => {
     const source = new HttpPlaylistImportSource('http://backend:3000', fetchFunction);
 
     await expect(source.read('../health')).rejects.toBeInstanceOf(PlaylistImportNotFoundError);
-    expect(fetchFunction).toHaveBeenCalledWith('http://backend:3000/playlist-imports/..%2Fhealth');
+    expect(fetchFunction).toHaveBeenCalledWith(
+      'http://backend:3000/playlist-imports/..%2Fhealth',
+      expect.any(AbortSignal),
+    );
   });
 
   it('reads a 404 as not found', async () => {
@@ -52,6 +58,15 @@ describe('HttpPlaylistImportSource', () => {
 
   it('reads an unreadable body as the source being unavailable', async () => {
     const source = new HttpPlaylistImportSource('http://backend:3000', respondingWith(200, { nope: 1 }));
+    await expect(source.read('abc')).rejects.toBeInstanceOf(PlaylistImportSourceUnavailableError);
+  });
+
+  it('gives up on a backend that never answers', async () => {
+    const neverAnswering: FetchFunction = (_url, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    const source = new HttpPlaylistImportSource('http://backend:3000', neverAnswering, 20);
     await expect(source.read('abc')).rejects.toBeInstanceOf(PlaylistImportSourceUnavailableError);
   });
 });

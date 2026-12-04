@@ -12,7 +12,8 @@ const BOOLEAN_SETTINGS = ['firstLockInCountdownEnabled', 'speedBonusEnabled'] as
  * numbers are left to it too, as it rejects anything that is not an integer in range.
  *
  * @param raw - what the client sent as settings
- * @returns the same value, now known to be `GameSettings`-shaped
+ * @returns a fresh object holding only the seven known settings, never the client's own
+ * object: that one may carry a `__proto__` key or stray properties
  * @throws {InvalidGameSettingsError} when `raw` is not an object, or an enum or flag is wrong
  */
 export function assertGameSettingsShape(raw: unknown): GameSettings {
@@ -31,5 +32,13 @@ export function assertGameSettingsShape(raw: unknown): GameSettings {
       throw new InvalidGameSettingsError(field, 'must be true or false');
     }
   }
-  return candidate as unknown as GameSettings;
+  return {
+    mode: candidate.mode as GameMode,
+    roundCount: candidate.roundCount as number,
+    roundTimerSeconds: candidate.roundTimerSeconds as number,
+    guessVisibility: candidate.guessVisibility as GuessVisibility,
+    firstLockInCountdownEnabled: candidate.firstLockInCountdownEnabled as boolean,
+    firstLockInCountdownSeconds: candidate.firstLockInCountdownSeconds as number,
+    speedBonusEnabled: candidate.speedBonusEnabled as boolean,
+  };
 }

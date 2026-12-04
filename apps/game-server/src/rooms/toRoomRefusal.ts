@@ -1,4 +1,4 @@
-import { ServerError } from '@colyseus/core';
+import { ServerError, logger } from '@colyseus/core';
 import {
   ChannelModeNeedsSeveralChannelsError,
   InvalidGameSettingsError,
@@ -41,7 +41,9 @@ export function toRoomRefusal(error: unknown): ServerError {
     return new ServerError(REFUSED, error.name);
   }
   if (error instanceof PlaylistImportSourceUnavailableError) {
+    logger.error('Playlist import source unavailable: %s', error);
     return new ServerError(UNAVAILABLE, error.name);
   }
+  logger.error('Unexpected failure refused a request: %s', error);
   return new ServerError(UNEXPECTED, UNEXPECTED_FAILURE_NAME);
 }

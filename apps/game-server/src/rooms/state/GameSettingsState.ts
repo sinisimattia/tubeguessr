@@ -1,6 +1,5 @@
 import { Schema, type } from '@colyseus/schema';
-import { GameMode } from '@tubeguessr/core/games/enums';
-import { GuessVisibility } from '@tubeguessr/core/games/enums';
+import { GameMode, GuessVisibility } from '@tubeguessr/core/games/enums';
 
 /**
  * A read-only copy of the room's `GameSettings`, for clients to display.

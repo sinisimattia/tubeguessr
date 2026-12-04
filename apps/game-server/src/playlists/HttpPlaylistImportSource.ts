@@ -16,10 +16,12 @@ export class HttpPlaylistImportSource implements IPlaylistImportSource {
   /**
    * @param backendInternalUrl - where the backend answers from the game server's network, with no trailing slash
    * @param fetchFunction - the HTTP client; the platform `fetch` unless a test says otherwise
+   * @param timeoutMilliseconds - how long to wait for the backend before giving up
    */
   public constructor(
     private readonly backendInternalUrl: string,
-    private readonly fetchFunction: FetchFunction = (url) => fetch(url),
+    private readonly fetchFunction: FetchFunction = (url, signal) => fetch(url, { signal }),
+    private readonly timeoutMilliseconds: number = 5000,
   ) {}
 
   /** {@inheritDoc IPlaylistImportSource.read} */
@@ -27,7 +29,7 @@ export class HttpPlaylistImportSource implements IPlaylistImportSource {
     const url = `${this.backendInternalUrl}/playlist-imports/${encodeURIComponent(importId)}`;
     let response: Awaited<ReturnType<FetchFunction>>;
     try {
-      response = await this.fetchFunction(url);
+      response = await this.fetchFunction(url, AbortSignal.timeout(this.timeoutMilliseconds));
     } catch (error) {
       throw new PlaylistImportSourceUnavailableError(
         error instanceof Error ? error.message : 'the request failed',

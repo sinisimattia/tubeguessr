@@ -7,6 +7,7 @@ import { makePlaylistImportJSON, makePlaylistVideoJSON } from '@tubeguessr/core/
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { createGameServerConfiguration } from '../../app.config';
 import { InMemoryPlaylistImportSource } from '../../playlists/testing/InMemoryPlaylistImportSource';
+import { GameSettingsState } from '../state/GameSettingsState';
 import type { GameRoomState } from '../state/GameRoomState';
 
 const KNOWN_IMPORT_ID = 'import-known' as PlaylistImportId;
@@ -84,7 +85,9 @@ describe('GameRoom lobby', () => {
     }
     expect(room.state.players.size).toBe(20);
 
-    await expect(colyseus.connectTo(room, { nickname: 'One too many' })).rejects.toBeDefined();
+    await expect(colyseus.connectTo(room, { nickname: 'One too many' })).rejects.toThrow(
+      /locked/i,
+    );
     expect(room.state.players.size).toBe(20);
   });
 
@@ -197,5 +200,28 @@ describe('GameRoom lobby', () => {
         settings: settingsWith({ mode: GameMode.GuessTheChannel }),
       })),
     ).rejects.toMatchObject({ message: 'ChannelModeNeedsSeveralChannelsError' });
+  });
+
+  it('copies only the known settings, whatever else a client sends', async () => {
+    const hostile = JSON.parse(
+      JSON.stringify(settingsWith()).replace(
+        '{',
+        '{"__proto__":{"nickname":"x"},"stray":"value","constructor":1,',
+      ),
+    );
+    expect(Object.keys(hostile)).toContain('__proto__');
+
+    const room = await colyseus.createRoom<GameRoomState>(
+      'game',
+      createOptions({ settings: hostile }),
+    );
+    const hostClient = await colyseus.connectTo(room, { nickname: 'Host' });
+    await room.waitForNextPatch();
+
+    expect(Object.getPrototypeOf(room.state.settings)).toBe(GameSettingsState.prototype);
+    expect(Object.keys(room.state.settings)).not.toContain('stray');
+    expect((room.state.settings as unknown as Record<string, unknown>).stray).toBeUndefined();
+    expect(room.state.settings.roundCount).toBe(2);
+    expect(hostClient.state.settings.roundCount).toBe(2);
   });
 });

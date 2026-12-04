@@ -48,11 +48,18 @@ export class GameRoom extends Room<GameRoomState> {
         channelCount: playlistImport.channelCount,
       });
       this.setState(new GameRoomState());
-      Object.assign(this.state.settings, settings);
+      const settingsState = this.state.settings;
+      settingsState.mode = settings.mode;
+      settingsState.roundCount = settings.roundCount;
+      settingsState.roundTimerSeconds = settings.roundTimerSeconds;
+      settingsState.guessVisibility = settings.guessVisibility;
+      settingsState.firstLockInCountdownEnabled = settings.firstLockInCountdownEnabled;
+      settingsState.firstLockInCountdownSeconds = settings.firstLockInCountdownSeconds;
+      settingsState.speedBonusEnabled = settings.speedBonusEnabled;
     } catch (error) {
       throw toRoomRefusal(error);
     }
-    this.setPrivate(true);
+    await this.setPrivate(true);
     this.onMessage(GameRoomMessage.Start, (client) => this.handleStart(client));
   }
 
