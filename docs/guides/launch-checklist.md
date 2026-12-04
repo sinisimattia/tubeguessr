@@ -14,7 +14,8 @@ Status is as of 2026-12-04.
   webapp, backend and game server ports directly, with no reverse proxy, and for that layout
   the right value is empty: each server reads a visitor's address from the socket. Put a
   proxy (or a platform's load balancer) in front, and every visitor then arrives from the
-  proxy's address and shares one budget for playlist imports and room creation. Then set
+  proxy's address and shares one budget for playlist imports and room creation, and a
+  streamer's kick bars every viewer at once (bars go by address). Then set
   `TRUST_PROXY` to the number of proxies (`1`) or their subnets, **and** stop the backend and
   game server ports being reachable except through the proxy. Otherwise anyone can send their
   own `X-Forwarded-For` and pick a fresh address per request.
