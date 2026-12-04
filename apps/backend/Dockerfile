@@ -10,6 +10,7 @@ ENV NODE_ENV=development
 COPY package.json package-lock.json nx.json .npmrc ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/webapp/package.json apps/webapp/
+COPY apps/game-server/package.json apps/game-server/
 RUN npm ci
 
 # --- dev: hot reload; runs migrations then nest --watch (source bind-mounted by compose) ---

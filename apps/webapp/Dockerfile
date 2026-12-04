@@ -12,6 +12,7 @@ RUN apt-get update \
 COPY package.json package-lock.json nx.json .npmrc ./
 COPY apps/webapp/package.json apps/webapp/
 COPY apps/backend/package.json apps/backend/
+COPY apps/game-server/package.json apps/game-server/
 RUN npm ci
 
 # --- dev: nuxt dev bound to all interfaces on 3001 (source bind-mounted by compose) ---

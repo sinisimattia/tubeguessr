@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  // Test doubles and specs stay out of the production image, for the reason apps/backend
+  // gives: a fake that stands in for the backend is a thing somebody could import by
+  // mistake.
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "**/__tests__/**", "src/**/testing/**"]
+}

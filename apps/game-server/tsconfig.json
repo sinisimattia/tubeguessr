@@ -1,0 +1,31 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "declaration": true,
+    "removeComments": true,
+    // `@colyseus/schema` declares state fields with `@type()` decorators. Those need the
+    // legacy decorator mode AND class fields that are assigned rather than defined: with
+    // ES2022's default `useDefineForClassFields`, a field initializer shadows the
+    // accessor the decorator installs, and the field silently stops syncing to clients.
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "allowSyntheticDefaultImports": true,
+    "outDir": "./dist",
+    // Pinned to the workspace root so the emitted layout is the same whether or not source
+    // currently imports `@tubeguessr/core`: `dist/apps/game-server/src/main.js`, which is
+    // what `start` and the Dockerfile `CMD` name. The same reasoning as apps/backend's
+    // tsconfig, where it is written out in full.
+    "rootDir": "../..",
+    "baseUrl": "./",
+    "incremental": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["src/*"],
+      "@tubeguessr/core/*": ["../../libs/core/src/*/index"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

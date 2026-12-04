@@ -1,5 +1,5 @@
 # tubeguessr dev environment — whole stack, one command:  npm run dev:up
-# (backend + webapp + postgres, all on Node 22 inside containers)
+# (backend + webapp + game server + postgres, all on Node 22 inside containers)
 #
 # Host-published ports are configurable via a root `.env` file (see `.env.example`);
 # the values here are the fallbacks. Only the host side changes — container-internal
@@ -125,6 +125,7 @@ services:
       - /app/node_modules
       - /app/apps/backend/node_modules
       - /app/apps/webapp/node_modules
+      - /app/apps/game-server/node_modules
       - /app/.nx
 
   webapp:
@@ -173,6 +174,46 @@ services:
       - /app/node_modules
       - /app/apps/backend/node_modules
       - /app/apps/webapp/node_modules
+      - /app/apps/game-server/node_modules
+      - /app/.nx
+
+  game-server:
+    build:
+      context: .
+      dockerfile: apps/game-server/Dockerfile
+      target: dev
+    restart: unless-stopped
+    # Room creation reads the playlist import from the backend, so a game server that
+    # starts before the API can answer would refuse every room until it did.
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '${GAME_SERVER_PORT:-2567}:2567'
+    environment:
+      NODE_ENV: development
+      PORT: '2567'
+      # Reached over the compose network (container-internal port is fixed at 3000); the
+      # backend's `GET /playlist-imports/:importId` is public, so no credential goes with it.
+      BACKEND_INTERNAL_URL: http://backend:3000
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/backend/node_modules
+      - /app/apps/webapp/node_modules
+      - /app/apps/game-server/node_modules
       - /app/.nx
 
 volumes:

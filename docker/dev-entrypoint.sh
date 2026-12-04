@@ -1,5 +1,6 @@
 #!/bin/sh
-# Entrypoint of the `dev` images (apps/backend/Dockerfile, apps/webapp/Dockerfile).
+# Entrypoint of the `dev` images (apps/backend/Dockerfile, apps/webapp/Dockerfile,
+# apps/game-server/Dockerfile).
 #
 # Runs the container's command as whoever owns the checkout, not as root.
 #
@@ -39,7 +40,7 @@ fi
 # Contents first, the directory itself last: its owner is the marker that the walk
 # finished, so a restart skips a volume that is already done and redoes one that was
 # interrupted, rather than trusting a half-finished walk.
-for dir in /app/node_modules /app/apps/backend/node_modules /app/apps/webapp/node_modules /app/.nx; do
+for dir in /app/node_modules /app/apps/backend/node_modules /app/apps/webapp/node_modules /app/apps/game-server/node_modules /app/.nx; do
   [ -d "$dir" ] || continue
   [ "$(stat -c %u "$dir")" = "$uid" ] && continue
   find "$dir" -mindepth 1 ! -uid "$uid" -exec chown -h "$uid:$gid" {} +

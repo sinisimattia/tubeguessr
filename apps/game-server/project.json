@@ -1,0 +1,13 @@
+{
+  "name": "game-server",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/game-server/src",
+  "targets": {
+    "build":     { "executor": "nx:run-commands", "options": { "command": "npm run build",     "cwd": "apps/game-server" } },
+    "test":      { "executor": "nx:run-commands", "options": { "command": "npm run test",      "cwd": "apps/game-server" } },
+    "lint":      { "executor": "nx:run-commands", "options": { "command": "npm run lint",      "cwd": "apps/game-server" } },
+    "typecheck": { "executor": "nx:run-commands", "options": { "command": "npm run typecheck", "cwd": "apps/game-server" } },
+    "serve":     { "executor": "nx:run-commands", "options": { "command": "npm run start:dev", "cwd": "apps/game-server" } }
+  }
+}

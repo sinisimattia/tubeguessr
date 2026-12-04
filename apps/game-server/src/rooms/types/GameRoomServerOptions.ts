@@ -1,0 +1,11 @@
+import type { IPlaylistImportSource } from '../../playlists/IPlaylistImportSource';
+
+/**
+ * What the server hands every `game` room when it is defined.
+ *
+ * Colyseus merges these over whatever a client sends, so a client cannot replace them.
+ */
+export interface GameRoomServerOptions {
+  /** Where the room reads its playlist import from. */
+  playlistImportSource: IPlaylistImportSource;
+}
