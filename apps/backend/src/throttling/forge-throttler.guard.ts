@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { TooManyAttemptsError } from '@tubeguessr/core/shared/errors';
 import { assertNever, normalizeEmail } from '@tubeguessr/core/shared/policies';
 import { hashOpaqueToken } from '../common/crypto';
+import { clientAddressKey } from './client-address-key';
 import { bucketOf } from './throttled.decorator';
 import { BUCKET_SUBJECT, ThrottleSubject } from './throttling.config';
 
@@ -174,7 +175,7 @@ export class ForgeThrottlerGuard extends ThrottlerGuard {
         // `X-Forwarded-For` read by hand: honouring a forwarded header is the
         // `trust proxy` setting's decision, not this guard's.
         const address = text(request['ip']);
-        return address === null ? ForgeThrottlerGuard.MALFORMED : `client:${address}`;
+        return address === null ? ForgeThrottlerGuard.MALFORMED : clientAddressKey(address);
       }
       default:
         return assertNever(subject);
