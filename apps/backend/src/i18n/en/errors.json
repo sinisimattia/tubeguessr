@@ -1,0 +1,52 @@
+{
+  "common": {
+    "internal": "An unexpected error occurred",
+    "validation_failed": "Validation failed",
+    "invalid_uuid": "The provided identifier is not a valid UUID",
+    "too_many_attempts": "Too many attempts. Wait a moment and try again"
+  },
+  "http": {
+    "bad_request": "The request could not be processed",
+    "unauthorized": "Authentication is required",
+    "forbidden": "You do not have permission to perform this action",
+    "not_found": "The requested resource was not found",
+    "gone": "This is no longer valid",
+    "conflict": "The request conflicts with the current state of the resource",
+    "conflict_retryable": "This request conflicted with another one happening at the same time. Retry it",
+    "unprocessable": "The request could not be processed",
+    "internal": "An unexpected error occurred"
+  },
+  "articles": {
+    "not_found": "Article not found",
+    "title_required": "Title is required"
+  },
+  "tags": {
+    "not_found": "Tag {tagId} not found"
+  },
+  "users": {
+    "cannot_demote_self": "You cannot withdraw your own platform administration. Ask another administrator to do it",
+    "cannot_suspend_self": "You cannot suspend your own account"
+  },
+  "auth": {
+    "invalid_credentials": "That email address and password do not match an account",
+    "mfa_verification_failed": "That second step could not be completed. Start signing in again",
+    "secret_is_public": "That password appears in a public list of known passwords. Choose a different one",
+    "session_not_found": "That session is no longer valid. Sign in again",
+    "token_consumed": "That link has already been used",
+    "token_expired": "That link is no longer valid. Ask for a new one",
+    "weak_password": "That password does not meet this deployment’s requirements",
+    "password": {
+      "TOO_SHORT": "Use at least {minLength} characters",
+      "TOO_LONG": "Use at most {maxLength} characters",
+      "NEEDS_MIXED_CASE": "Include both upper-case and lower-case letters",
+      "NEEDS_DIGIT": "Include at least one digit",
+      "BREACHED": "That password appears in a public list of known passwords. Choose a different one"
+    }
+  },
+  "mfa": {
+    "too_many_methods": "You have reached the most second-step methods an account can hold. Remove one you no longer use, then try again"
+  },
+  "oauth": {
+    "invalid_redirect": "That redirect destination is not allowed"
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "name": "@tubeguessr/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "commonjs",
+  "exports": {
+    "./authorization/contracts": {
+      "types": "./dist/authorization/contracts/index.d.ts",
+      "default": "./dist/authorization/contracts/index.js"
+    },
+    "./authorization/errors": {
+      "types": "./dist/authorization/errors/index.d.ts",
+      "default": "./dist/authorization/errors/index.js"
+    },
+    "./authorization/policies": {
+      "types": "./dist/authorization/policies/index.d.ts",
+      "default": "./dist/authorization/policies/index.js"
+    },
+    "./authorization/testing": {
+      "types": "./dist/authorization/testing/index.d.ts",
+      "default": "./dist/authorization/testing/index.js"
+    },
+    "./authorization/types": {
+      "types": "./dist/authorization/types/index.d.ts",
+      "default": "./dist/authorization/types/index.js"
+    },
+    "./audit/contracts": {
+      "types": "./dist/audit/contracts/index.d.ts",
+      "default": "./dist/audit/contracts/index.js"
+    },
+    "./audit/entities": {
+      "types": "./dist/audit/entities/index.d.ts",
+      "default": "./dist/audit/entities/index.js"
+    },
+    "./audit/enums": {
+      "types": "./dist/audit/enums/index.d.ts",
+      "default": "./dist/audit/enums/index.js"
+    },
+    "./audit/testing": {
+      "types": "./dist/audit/testing/index.d.ts",
+      "default": "./dist/audit/testing/index.js"
+    },
+    "./audit/types": {
+      "types": "./dist/audit/types/index.d.ts",
+      "default": "./dist/audit/types/index.js"
+    },
+    "./auth/contracts": {
+      "types": "./dist/auth/contracts/index.d.ts",
+      "default": "./dist/auth/contracts/index.js"
+    },
+    "./auth/entities": {
+      "types": "./dist/auth/entities/index.d.ts",
+      "default": "./dist/auth/entities/index.js"
+    },
+    "./auth/enums": {
+      "types": "./dist/auth/enums/index.d.ts",
+      "default": "./dist/auth/enums/index.js"
+    },
+    "./auth/errors": {
+      "types": "./dist/auth/errors/index.d.ts",
+      "default": "./dist/auth/errors/index.js"
+    },
+    "./auth/testing": {
+      "types": "./dist/auth/testing/index.d.ts",
+      "default": "./dist/auth/testing/index.js"
+    },
+    "./auth/types": {
+      "types": "./dist/auth/types/index.d.ts",
+      "default": "./dist/auth/types/index.js"
+    },
+    "./identities/contracts": {
+      "types": "./dist/identities/contracts/index.d.ts",
+      "default": "./dist/identities/contracts/index.js"
+    },
+    "./identities/entities": {
+      "types": "./dist/identities/entities/index.d.ts",
+      "default": "./dist/identities/entities/index.js"
+    },
+    "./identities/enums": {
+      "types": "./dist/identities/enums/index.d.ts",
+      "default": "./dist/identities/enums/index.js"
+    },
+    "./identities/errors": {
+      "types": "./dist/identities/errors/index.d.ts",
+      "default": "./dist/identities/errors/index.js"
+    },
+    "./identities/policies": {
+      "types": "./dist/identities/policies/index.d.ts",
+      "default": "./dist/identities/policies/index.js"
+    },
+    "./identities/testing": {
+      "types": "./dist/identities/testing/index.d.ts",
+      "default": "./dist/identities/testing/index.js"
+    },
+    "./identities/types": {
+      "types": "./dist/identities/types/index.d.ts",
+      "default": "./dist/identities/types/index.js"
+    },
+    "./mfa/contracts": {
+      "types": "./dist/mfa/contracts/index.d.ts",
+      "default": "./dist/mfa/contracts/index.js"
+    },
+    "./mfa/entities": {
+      "types": "./dist/mfa/entities/index.d.ts",
+      "default": "./dist/mfa/entities/index.js"
+    },
+    "./mfa/enums": {
+      "types": "./dist/mfa/enums/index.d.ts",
+      "default": "./dist/mfa/enums/index.js"
+    },
+    "./mfa/errors": {
+      "types": "./dist/mfa/errors/index.d.ts",
+      "default": "./dist/mfa/errors/index.js"
+    },
+    "./mfa/policies": {
+      "types": "./dist/mfa/policies/index.d.ts",
+      "default": "./dist/mfa/policies/index.js"
+    },
+    "./mfa/testing": {
+      "types": "./dist/mfa/testing/index.d.ts",
+      "default": "./dist/mfa/testing/index.js"
+    },
+    "./mfa/types": {
+      "types": "./dist/mfa/types/index.d.ts",
+      "default": "./dist/mfa/types/index.js"
+    },
+    "./organizations/contracts": {
+      "types": "./dist/organizations/contracts/index.d.ts",
+      "default": "./dist/organizations/contracts/index.js"
+    },
+    "./organizations/entities": {
+      "types": "./dist/organizations/entities/index.d.ts",
+      "default": "./dist/organizations/entities/index.js"
+    },
+    "./organizations/enums": {
+      "types": "./dist/organizations/enums/index.d.ts",
+      "default": "./dist/organizations/enums/index.js"
+    },
+    "./organizations/errors": {
+      "types": "./dist/organizations/errors/index.d.ts",
+      "default": "./dist/organizations/errors/index.js"
+    },
+    "./organizations/testing": {
+      "types": "./dist/organizations/testing/index.d.ts",
+      "default": "./dist/organizations/testing/index.js"
+    },
+    "./organizations/types": {
+      "types": "./dist/organizations/types/index.d.ts",
+      "default": "./dist/organizations/types/index.js"
+    },
+    "./shared/errors": {
+      "types": "./dist/shared/errors/index.d.ts",
+      "default": "./dist/shared/errors/index.js"
+    },
+    "./shared/policies": {
+      "types": "./dist/shared/policies/index.d.ts",
+      "default": "./dist/shared/policies/index.js"
+    },
+    "./shared/testing": {
+      "types": "./dist/shared/testing/index.d.ts",
+      "default": "./dist/shared/testing/index.js"
+    },
+    "./shared/types": {
+      "types": "./dist/shared/types/index.d.ts",
+      "default": "./dist/shared/types/index.js"
+    },
+    "./users/contracts": {
+      "types": "./dist/users/contracts/index.d.ts",
+      "default": "./dist/users/contracts/index.js"
+    },
+    "./users/entities": {
+      "types": "./dist/users/entities/index.d.ts",
+      "default": "./dist/users/entities/index.js"
+    },
+    "./users/enums": {
+      "types": "./dist/users/enums/index.d.ts",
+      "default": "./dist/users/enums/index.js"
+    },
+    "./users/errors": {
+      "types": "./dist/users/errors/index.d.ts",
+      "default": "./dist/users/errors/index.js"
+    },
+    "./users/testing": {
+      "types": "./dist/users/testing/index.d.ts",
+      "default": "./dist/users/testing/index.js"
+    },
+    "./users/types": {
+      "types": "./dist/users/types/index.d.ts",
+      "default": "./dist/users/types/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "purity": "node ./scripts/check-purity.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.3",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.3.0",
+    "eslint": "^9.39.3",
+    "jest": "^30.2.0",
+    "ts-jest": "^29.4.6",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.0.0"
+  }
+}

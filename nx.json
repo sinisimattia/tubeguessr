@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "production": ["default"],
+    "sharedGlobals": []
+  },
+  "targetDefaults": {
+    "build": { "cache": true, "dependsOn": ["^build"], "inputs": ["production", "^production"] },
+    "test": { "cache": true, "inputs": ["default", "^production"] },
+    "lint": { "cache": true },
+    "typecheck": { "cache": true, "dependsOn": ["^build"] },
+    "purity": { "cache": true },
+    "layers": { "cache": true },
+    "coverage": { "cache": true, "inputs": ["default", "^production"] },
+    "build-storybook": { "cache": true, "inputs": ["production", "^production"], "outputs": ["{projectRoot}/storybook-static"] }
+  }
+}

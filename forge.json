@@ -1,0 +1,12 @@
+{
+  "forgeCommit": "e8e4b5b",
+  "generatedAt": "2026-12-04T13:40:41.374Z",
+  "mode": "create",
+  "tokens": {
+    "__FORGE_NAME__": "tubeguessr",
+    "__FORGE_TITLE__": "tubeguessr",
+    "__FORGE_SCOPE__": "@tubeguessr",
+    "__FORGE_DESCRIPTION__": "GeoGuessr for YouTube: guess the video from its thumbnail.",
+    "__FORGE_DB_NAME__": "tubeguessr"
+  }
+}
