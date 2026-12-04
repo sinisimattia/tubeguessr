@@ -14,5 +14,6 @@
     <AppContainer size="lg" as="main" class="py-10">
       <slot />
     </AppContainer>
+    <AppFooter />
   </AppStack>
 </template>

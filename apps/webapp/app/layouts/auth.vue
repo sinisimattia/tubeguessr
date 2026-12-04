@@ -40,5 +40,6 @@ const subtitleKey = computed(
         <slot />
       </AuthTemplate>
     </AppContainer>
+    <AppFooter />
   </AppStack>
 </template>

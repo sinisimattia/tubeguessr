@@ -128,6 +128,44 @@
       "playAgain": "Create a new game"
     }
   },
+  "legal": {
+    "reviewNotice": "Draft: this page describes what the app does today and has not yet been reviewed by the owner. It is not legal advice and must be reviewed before the public launch.",
+    "updated": "Last updated: 4 December 2026.",
+    "links": {
+      "youtubeTerms": "YouTube Terms of Service",
+      "googlePrivacy": "Google Privacy Policy",
+      "privacy": "Privacy policy",
+      "terms": "Terms of use"
+    },
+    "terms": {
+      "title": "Terms of use",
+      "intro": "tubeguessr is a game where you guess a YouTube video from its thumbnail. These terms describe how it may be used.",
+      "youtubeHeading": "YouTube",
+      "youtubeApi": "tubeguessr uses YouTube API Services. By using tubeguessr you agree to be bound by the YouTube Terms of Service.",
+      "youtubeContent": "Thumbnails, titles, channel names and videos come from YouTube and belong to their owners. tubeguessr is not affiliated with or endorsed by YouTube or Google.",
+      "playHeading": "Playing",
+      "play": "You can play without an account. Pick a nickname that is not offensive and does not impersonate anyone.",
+      "useHeading": "Acceptable use",
+      "use": "Do not use automated tools to play, to import playlists in bulk, or to copy content from the game. Imports are limited per client to protect the shared YouTube quota.",
+      "changesHeading": "Changes and availability",
+      "changes": "The game is provided as is, without any promise that it will always be available. These terms may change, and the date above shows when they last did."
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "intro": "This page lists what tubeguessr stores about you and where, as the app works today.",
+      "youtubeHeading": "YouTube and Google",
+      "youtubeApi": "tubeguessr uses YouTube API Services. Content shown in the game, including thumbnails, is loaded from YouTube, and the video shown at the end of a round is played in YouTube's own embedded player, so YouTube and Google receive your request details when those load. For videos YouTube marks as made for kids, the privacy-enhanced player host is used. Google's handling of that data is described in the Google Privacy Policy.",
+      "storedHeading": "What tubeguessr stores",
+      "noAccount": "Playing needs no account, and the game does not ask for your name or email address.",
+      "nickname": "Your nickname is kept only in the memory of the game server while the room exists. It is not written to a database.",
+      "playlists": "When a host imports a YouTube playlist, the video titles, channel names and thumbnail links returned by the YouTube Data API are stored in a database and deleted after 30 days.",
+      "address": "To limit how many playlists one client can import, the server counts requests by the client's IP address. The address is stored only as a hash, in a counter that is kept for the length of the limit window.",
+      "accountsHeading": "Accounts",
+      "accounts": "The app includes sign-in and account features, but playing does not use them. If you create an account, your email address and display name are stored to run it.",
+      "rightsHeading": "Your choices",
+      "rights": "Because playing stores no personal profile, there is nothing to export or delete for a guest. Imported playlist data expires on its own."
+    }
+  },
   "common": {
     "actions": {
       "submit": "Submit",
@@ -137,6 +175,13 @@
     },
     "states": {
       "loading": "Loading…"
+    },
+    "footer": {
+      "label": "Legal",
+      "terms": "Terms",
+      "privacy": "Privacy",
+      "youtubeTerms": "YouTube Terms of Service",
+      "credit": "tubeguessr uses YouTube API Services."
     },
     "nav": {
       "signIn": "Sign in",
