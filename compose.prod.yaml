@@ -213,6 +213,12 @@ services:
       PORT: '2567'
       # Over the compose network. The route it reads is public, so no credential goes with it.
       BACKEND_INTERNAL_URL: http://backend:3000
+      # The same proxy trust as the backend's, for the per-address room creation limit; see
+      # .env.example. Empty trusts no proxy, which is right while this port is published directly.
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Rooms one address may create per window; empty means 20 an hour.
+      ROOM_CREATION_LIMIT: ${ROOM_CREATION_LIMIT:-}
+      ROOM_CREATION_WINDOW_MINUTES: ${ROOM_CREATION_WINDOW_MINUTES:-}
     healthcheck:
       test:
         [

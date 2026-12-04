@@ -29,6 +29,8 @@ export enum GameServerErrorCode {
   ImportNotFound = 4404,
   /** The settings, the playlist size or the nickname were refused. */
   Refused = 4422,
+  /** This address has created as many rooms as the game server allows for now. */
+  TooManyRooms = 4429,
   /** The game server could not reach the backend. */
   Unavailable = 4503,
   /** Anything the game server did not foresee. */
@@ -62,6 +64,8 @@ export enum GameRefusalReason {
   RoomNotFound = 'roomNotFound',
   /** The room has as many players as it admits. */
   RoomFull = 'roomFull',
+  /** This address has created too many rooms recently. */
+  TooManyRooms = 'tooManyRooms',
   /** The game server, or the backend behind it, could not be reached. */
   Unavailable = 'unavailable',
   /** Anything else. */

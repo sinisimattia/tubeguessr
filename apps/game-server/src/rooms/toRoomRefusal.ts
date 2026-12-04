@@ -5,6 +5,7 @@ import {
   NotEnoughVideosError,
 } from '@tubeguessr/core/games/errors';
 import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
+import { TooManyRoomsError } from '../admission/RoomCreationAdmission';
 import { InvalidNicknameError } from '../players/errors/InvalidNicknameError';
 import { PlaylistImportSourceUnavailableError } from '../playlists/errors/PlaylistImportSourceUnavailableError';
 
@@ -13,6 +14,7 @@ const UNEXPECTED_FAILURE_NAME = 'UnexpectedError';
 
 const NOT_FOUND = 4404;
 const REFUSED = 4422;
+const TOO_MANY = 4429;
 const UNAVAILABLE = 4503;
 const UNEXPECTED = 4500;
 
@@ -39,6 +41,9 @@ export function toRoomRefusal(error: unknown): ServerError {
     || error instanceof InvalidNicknameError
   ) {
     return new ServerError(REFUSED, error.name);
+  }
+  if (error instanceof TooManyRoomsError) {
+    return new ServerError(TOO_MANY, error.name);
   }
   if (error instanceof PlaylistImportSourceUnavailableError) {
     logger.error('Playlist import source unavailable: %s', error);

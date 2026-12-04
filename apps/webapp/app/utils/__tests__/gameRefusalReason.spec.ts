@@ -34,6 +34,13 @@ describe('toGameRefusalReason', () => {
       .toBe(GameRefusalReason.InvalidNickname);
   });
 
+  it('reads too many rooms from one address, by name and by number', () => {
+    expect(toGameRefusalReason(GameServerErrorCode.TooManyRooms, 'TooManyRoomsError'))
+      .toBe(GameRefusalReason.TooManyRooms);
+    expect(toGameRefusalReason(GameServerErrorCode.TooManyRooms, 'SomethingElse'))
+      .toBe(GameRefusalReason.TooManyRooms);
+  });
+
   it('maps the unavailable and unexpected codes by number', () => {
     expect(toGameRefusalReason(GameServerErrorCode.Unavailable, 'PlaylistImportSourceUnavailableError'))
       .toBe(GameRefusalReason.Unavailable);

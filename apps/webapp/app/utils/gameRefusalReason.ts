@@ -17,6 +17,7 @@ const REASON_BY_ERROR_NAME: Readonly<Record<string, GameRefusalReason>> = {
   NotEnoughVideosError: GameRefusalReason.NotEnoughVideos,
   ChannelModeNeedsSeveralChannelsError: GameRefusalReason.ChannelModeNeedsSeveralChannels,
   InvalidNicknameError: GameRefusalReason.InvalidNickname,
+  TooManyRoomsError: GameRefusalReason.TooManyRooms,
 };
 
 /**
@@ -43,6 +44,8 @@ export function toGameRefusalReason(code: number | undefined, message: string): 
       return GameRefusalReason.ImportNotFound;
     case GameServerErrorCode.Refused:
       return GameRefusalReason.InvalidSettings;
+    case GameServerErrorCode.TooManyRooms:
+      return GameRefusalReason.TooManyRooms;
     case GameServerErrorCode.Unavailable:
       return GameRefusalReason.Unavailable;
     case GameServerErrorCode.RoomUnavailable:

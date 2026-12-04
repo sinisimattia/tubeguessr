@@ -207,6 +207,9 @@ services:
       # Reached over the compose network (container-internal port is fixed at 3000); the
       # backend's `GET /playlist-imports/:importId` is public, so no credential goes with it.
       BACKEND_INTERNAL_URL: http://backend:3000
+      # Production allows 20 rooms an hour per address. The e2e suite creates two per run from
+      # one address, so the dev stack lifts it, as it lifts the backend's import throttle.
+      ROOM_CREATION_LIMIT: ${ROOM_CREATION_LIMIT:-1000}
     healthcheck:
       test:
         [

@@ -63,6 +63,7 @@
       "notEnoughVideos": "This playlist has fewer videos than the number of rounds. Lower the rounds or pick a bigger playlist.",
       "channelModeNeedsSeveralChannels": "Guess the channel needs a playlist with at least two channels.",
       "invalidNickname": "That nickname is not usable. Choose one with visible characters.",
+      "tooManyRooms": "You have created a lot of games recently. Wait a while and try again.",
       "unavailable": "We could not reach the game server. Try again in a moment.",
       "unexpected": "Something went wrong talking to the game server. Try again.",
       "roomNotFound": "That room does not exist any more. Ask for a new link.",

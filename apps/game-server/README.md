@@ -36,12 +36,23 @@ round loop, from `start` to `game:finished`.
 
 Rooms are private: they are joined by id, never listed.
 
+**Creating rooms is limited per address**: 20 an hour by default, counted in memory in a
+sliding window (`src/admission/`). Past it, `create` is refused with `4429`
+`TooManyRoomsError`; joining is never limited here. The limit sits in the room's static
+`onAuth`, the one hook that sees the HTTP matchmaking request, and the request's route tells
+a creation from a join. The address comes from the socket, or through `TRUST_PROXY` from
+`X-Forwarded-For`, read the same way the backend reads it (an IPv6 `/64` is one address).
+Several game server processes would each count on their own.
+
 ## Configuration
 
 | Variable               | Meaning                                                             |
 | ---------------------- | ------------------------------------------------------------------- |
 | `BACKEND_INTERNAL_URL` | Required. Where the backend answers from this server's network.     |
 | `PORT`                 | Listening port. Default 2567.                                       |
+| `ROOM_CREATION_LIMIT`  | Rooms one address may create per window. Default 20.                |
+| `ROOM_CREATION_WINDOW_MINUTES` | The window, in minutes. Default 60.                         |
+| `TRUST_PROXY`          | Which proxies may name the client. Same values as the backend's; unset trusts none. |
 
 `GET /health` answers `{"status":"ok"}`; the compose healthcheck reads it.
 
