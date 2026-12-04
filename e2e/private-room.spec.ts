@@ -171,3 +171,51 @@ test('two players play a private room to the final standings', async ({ browser 
     await guestContext.close();
   }
 });
+
+/**
+ * A reload is a dropped connection: the game server holds the seat for its reconnection
+ * window, and the room page uses the token the tab kept to come back as the same player,
+ * without asking for a nickname again.
+ */
+test('a player who reloads mid-round comes back as themselves', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+
+  try {
+    const roomLink = await createRoomAsHost(host);
+    await joinAsGuest(guest, roomLink);
+    await expect(host.getByText('Players: 2')).toBeVisible();
+
+    // The host reloads in the lobby and keeps the room: still the host, still two players.
+    await host.reload();
+    await expect(host.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
+    await expect(host.getByLabel('Your nickname')).toHaveCount(0);
+    await expect(host.getByText('Players: 2')).toBeVisible();
+    await host.getByRole('button', { name: 'Start game' }).click();
+
+    for (const page of [host, guest]) await expectRound(page, 1);
+
+    // The guest reloads during the round and lands back in it, under the same nickname.
+    await guest.reload();
+    await expectRound(guest, 1);
+    await expect(guest.getByLabel('Your nickname')).toHaveCount(0);
+    await expect(host.getByText('Players: 2')).toHaveCount(0);
+
+    // Both lock in and the round ends: the server counts the guest as one player, not two.
+    await guess(host, 'Ocean');
+    await guess(guest, 'Ocean');
+    for (const page of [host, guest]) {
+      await expect(page.getByRole('heading', { name: ANSWER_HEADING })).toBeVisible();
+    }
+    // The reveal lists two players, both with their pick: the guest's guess, made after the
+    // reload, counted for the same seat.
+    const revealRows = host.getByRole('listitem');
+    await expect(revealRows).toHaveCount(2);
+    await expect(revealRows.filter({ hasText: 'Fixture: Ocean Waves' })).toHaveCount(2);
+  } finally {
+    await hostContext.close();
+    await guestContext.close();
+  }
+});

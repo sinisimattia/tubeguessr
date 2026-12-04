@@ -17,7 +17,10 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // Pinned next to this file: Playwright's defaults sit beside the nearest package.json,
+  // which is the repository root's, where `.gitignore` does not expect them.
+  outputDir: './test-results',
+  reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3001',
     trace: 'retain-on-failure',
