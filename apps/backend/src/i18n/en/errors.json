@@ -48,5 +48,8 @@
   },
   "oauth": {
     "invalid_redirect": "That redirect destination is not allowed"
+  },
+  "youtube": {
+    "unavailable": "YouTube could not be reached. Try again in a moment"
   }
 }

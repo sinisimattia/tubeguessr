@@ -33,6 +33,7 @@ import { OrganizationRecord } from './organizations/organization-record.entity';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { UserRecord } from './users/user-record.entity';
 import { UsersModule } from './users/users.module';
+import { YouTubeModule } from './youtube';
 
 /**
  * The database connection this application runs on.
@@ -240,6 +241,7 @@ export const GLOBAL_PROVIDERS: Provider[] = [
     ThrottlingModule,
     UsersModule,
     OrganizationsModule,
+    YouTubeModule,
   ],
   providers: GLOBAL_PROVIDERS,
 })
