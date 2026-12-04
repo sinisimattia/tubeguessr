@@ -92,4 +92,21 @@ describe('RoomCreationAdmission', () => {
     // Not from a listed proxy: the socket address counts, whatever the header says.
     expect(() => admission.admit(request('203.0.113.7', '198.51.100.2'))).toThrow(TooManyRoomsError);
   });
+
+  it('forgets an address once its creations are past the window, though it never returns', () => {
+    jest.useFakeTimers();
+    try {
+      const admission = admissionOf(1);
+      admission.admit(request('203.0.113.7'));
+      expect(admission.trackedAddressCount).toBe(1);
+
+      now += 60_001;
+      jest.advanceTimersByTime(60_000);
+
+      expect(admission.trackedAddressCount).toBe(0);
+      admission.dispose();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

@@ -26,4 +26,11 @@ describe('legal pages', () => {
     expect(wrapper.find('a[href="https://policies.google.com/privacy"]').exists()).toBe(true);
     expect(heads).toEqual([{ title: 'legal.privacy.title' }]);
   });
+
+  it('privacy names what the tab and the game server keep for a game in progress', () => {
+    const wrapper = mount(PrivacyPage, { global: mountOptions() });
+
+    expect(wrapper.text()).toContain('legal.privacy.reconnection');
+    expect(wrapper.text()).toContain('legal.privacy.roomAddress');
+  });
 });

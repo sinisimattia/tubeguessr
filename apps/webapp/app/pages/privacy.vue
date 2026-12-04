@@ -29,8 +29,10 @@ useHead({ title: t('legal.privacy.title') });
           <AppHeading as="h2" size="md">{{ t('legal.privacy.storedHeading') }}</AppHeading>
           <AppText size="base">{{ t('legal.privacy.noAccount') }}</AppText>
           <AppText size="base">{{ t('legal.privacy.nickname') }}</AppText>
+          <AppText size="base">{{ t('legal.privacy.reconnection') }}</AppText>
           <AppText size="base">{{ t('legal.privacy.playlists') }}</AppText>
           <AppText size="base">{{ t('legal.privacy.address') }}</AppText>
+          <AppText size="base">{{ t('legal.privacy.roomAddress') }}</AppText>
         </AppStack>
 
         <AppStack gap="sm">

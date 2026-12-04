@@ -24,9 +24,6 @@ export interface RoomCreationAdmissionOptions {
   readonly now?: () => number;
 }
 
-/** Above this many tracked addresses, every admission sweeps out the ones with nothing left. */
-const SWEEP_THRESHOLD = 10_000;
-
 /**
  * Limits how many rooms one address creates in a sliding window.
  *
@@ -39,6 +36,10 @@ const SWEEP_THRESHOLD = 10_000;
  * processes would each allow the limit. That is enough for one process; a deployment that
  * runs several needs the limit at its proxy as well.
  *
+ * An address is forgotten once its creations are all older than the window, by a sweep that
+ * runs once per window on an unreferenced timer, so it never keeps the process alive. The
+ * privacy page says the counts last about that long; this is what makes that true.
+ *
  * The address is read the way the backend reads it: from the socket unless `TRUST_PROXY`
  * names the proxy in front, and an IPv6 `/64` counts as one address. Abuse damping, never
  * an access decision: rotating addresses gets past it.
@@ -50,12 +51,26 @@ export class RoomCreationAdmission {
 
   private readonly now: () => number;
 
+  private readonly sweepTimer: NodeJS.Timeout;
+
   public constructor(private readonly options: RoomCreationAdmissionOptions) {
     const { trustProxy } = options;
     if (trustProxy === false) this.trust = () => false;
     else if (typeof trustProxy === 'number') this.trust = (_address, hop) => hop < trustProxy;
     else this.trust = proxyaddr.compile(trustProxy);
     this.now = options.now ?? Date.now;
+    this.sweepTimer = setInterval(() => this.sweep(), options.windowMs);
+    this.sweepTimer.unref();
+  }
+
+  /** How many addresses are being counted; for tests. */
+  public get trackedAddressCount(): number {
+    return this.createdAt.size;
+  }
+
+  /** Stops the sweep. A server that lives as long as its process never needs to. */
+  public dispose(): void {
+    clearInterval(this.sweepTimer);
   }
 
   /**
@@ -68,7 +83,6 @@ export class RoomCreationAdmission {
   public admit(request: IncomingMessage): void {
     const now = this.now();
     const since = now - this.options.windowMs;
-    if (this.createdAt.size > SWEEP_THRESHOLD) this.sweep(since);
     const key = clientAddressKey(proxyaddr(request, this.trust));
     const recent = (this.createdAt.get(key) ?? []).filter((at) => at > since);
     if (recent.length >= this.options.limit) {
@@ -79,7 +93,8 @@ export class RoomCreationAdmission {
     this.createdAt.set(key, recent);
   }
 
-  private sweep(since: number): void {
+  private sweep(): void {
+    const since = this.now() - this.options.windowMs;
     for (const [key, times] of this.createdAt) {
       if (times.every((at) => at <= since)) this.createdAt.delete(key);
     }
