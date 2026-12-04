@@ -32,7 +32,7 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * ## Expired imports are deleted, not just hidden
  *
  * {@link PlaylistImportsService.purgeExpired} exists to satisfy YouTube's rule
- * that API data must not be stored for more than 30 days (ADR-0014, RFC-0001).
+ * that API data must not be stored for more than 30 days (RFC-0001, docs/rfcs/0001-tubeguessr-game-design.md).
  * Reading an expired import as not found is not enough: the titles, channel
  * names and thumbnail URLs would stay in Postgres. The purge runs at the start
  * of every `importPlaylist` (the write-path sweep this backend uses elsewhere,
@@ -73,7 +73,7 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
 
   /**
    * Deletes every import past `expiresAt`, with its videos, so YouTube API data
-   * is not kept beyond 30 days (ADR-0014, RFC-0001). The videos are deleted
+   * is not kept beyond 30 days (RFC-0001, docs/rfcs/0001-tubeguessr-game-design.md). The videos are deleted
    * explicitly as well as by the foreign key's cascade, so the purge does not
    * depend on the cascade being present.
    *
@@ -105,8 +105,14 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
    * @throws BadGatewayException when YouTube cannot be reached (from the catalog)
    */
   public async importPlaylist(input: ImportPlaylistInput): Promise<PlaylistImport> {
-    await this.purgeExpired();
     const sourcePlaylistId = parsePlaylistLink(input.playlistLink);
+    // Cleanup must never fail the caller's import; the timer path logs the
+    // same failure and carries on.
+    try {
+      await this.purgeExpired();
+    } catch (error) {
+      this.logger.error('Purging expired playlist imports failed', error);
+    }
     const listed = await this.catalog.listPlaylistVideos(sourcePlaylistId);
 
     const seen = new Set<string>();

@@ -171,5 +171,23 @@ describe('PlaylistImportsService', () => {
       expect(source.all(PlaylistVideoRecord).every((row) => row.importId === second.id)).toBe(true);
       expect(first.id).not.toBe(second.id);
     });
+
+    it('still imports when the purge throws', async () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      jest.spyOn(service, 'purgeExpired').mockRejectedValue(new Error('database unavailable'));
+
+      const imported = await service.importPlaylist({ playlistLink: LINK });
+
+      expect(imported.videos).toHaveLength(1);
+    });
+
+    it('does not purge for a link that is not a playlist', async () => {
+      const { service } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      const purge = jest.spyOn(service, 'purgeExpired');
+
+      await expect(service.importPlaylist({ playlistLink: 'https://example.com/?list=nope' }))
+        .rejects.toBeInstanceOf(InvalidPlaylistLinkError);
+      expect(purge).not.toHaveBeenCalled();
+    });
   });
 });
