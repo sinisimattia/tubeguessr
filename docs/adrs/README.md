@@ -37,6 +37,8 @@ tubeguessr, along with their context and consequences.
 | [0011](0011-federated-identity-never-auto-links.md) | A Federated Address Links Nothing | Accepted |
 | [0012](0012-a-second-factor-is-a-property-of-the-account.md) | A Second Factor Belongs to the Account, Not to the Way In | Accepted |
 | [0013](0013-the-frameworks-own-answer-first.md) | The Framework's Own Answer, First | Accepted |
+| [0014](0014-rounds-show-thumbnails-not-the-youtube-player.md) | Rounds Show Official Thumbnails, Never the YouTube Player | Accepted |
+| [0015](0015-rooms-run-on-a-colyseus-game-server.md) | Rooms Run on a Colyseus Game Server | Accepted |
 
 ADRs 0001–0013 are Forge template defaults — inherited from the template, not decisions
 this project made for itself. Supersede any of them with a new, higher-numbered ADR if

@@ -2,6 +2,8 @@
 
 GeoGuessr for YouTube: guess the video from its thumbnail.
 
+**What the game is and why:** [RFC-0001](docs/rfcs/0001-tubeguessr-game-design.md). Decisions specific to this project start at [ADR-0014](docs/adrs/0014-rounds-show-thumbnails-not-the-youtube-player.md) (rounds show thumbnails, never the YouTube player — YouTube's rules bind every round) and [ADR-0015](docs/adrs/0015-rooms-run-on-a-colyseus-game-server.md) (rooms run on a Colyseus game server). Implementation plans live in `docs/plans/`.
+
 NX/npm-workspaces monorepo. This file is orientation only — it points, it does not restate
 rules (see ADR-0001 on single-source docs).
 
@@ -12,7 +14,7 @@ rules (see ADR-0001 on single-source docs).
 | `apps/backend` | NestJS REST API + TypeORM (PostgreSQL)                                  | `apps/backend/CLAUDE.md` → `apps/backend/STANDARDS.md` |
 | `apps/webapp`  | Nuxt 4 / Vue 3 frontend                                                 | `apps/webapp/CLAUDE.md` → `apps/webapp/STANDARDS.md`   |
 | `libs/core`    | Framework-agnostic domain: entities, `I*Service` contracts, conformance suites, and `can()` | `libs/core/CLAUDE.md` → `libs/core/STANDARDS.md` |
-| `docs`         | ADRs, RFCs, architecture, shared standards                              | `docs/standards/` is authoritative                     |
+| `docs`         | ADRs, RFCs, plans, architecture, shared standards                       | `docs/standards/` is authoritative                     |
 
 ## What ships
 
