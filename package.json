@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "description": "GeoGuessr for YouTube: guess the video from its thumbnail.",
-  "workspaces": ["apps/*", "libs/*"],
+  "workspaces": [
+    "apps/*",
+    "libs/*"
+  ],
   "scripts": {
     "build": "nx run-many -t build",
     "test": "nx run-many -t test",
@@ -21,6 +24,7 @@
     "prod:down": "docker compose -f compose.prod.yaml down"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@stylistic/eslint-plugin": "^5.10.0",
     "nx": "^21.2.0"
   },

@@ -1,0 +1,157 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * Two players play a private room from the link to the final standings.
+ *
+ * The host imports the fixture playlist, creates a 2-round room (10 s timer, live guess
+ * visibility), a guest opens the room link in a second browser context and joins as `B`,
+ * and both play both rounds.
+ *
+ * **What it runs against.** The docker dev stack, with the backend's fixture YouTube
+ * adapter (no API key): webapp on http://localhost:3001, game server on ws://localhost:2567.
+ * The fixture playlist has 7 playable videos across 3 channels. Thumbnails are real
+ * `i.ytimg.com` images, so the browser needs internet access.
+ *
+ * **How to run it.**
+ *
+ *   1. `npx playwright install chromium`   (once, about 150 MB)
+ *   2. `npm run dev:up`                    (wait until webapp, backend and game-server are healthy)
+ *   3. `npx nx e2e e2e`                    (or `npx nx e2e e2e -- --headed` to watch it)
+ *
+ * `npx nx e2e-list e2e` lists the tests without a browser. `E2E_BASE_URL` points the suite
+ * at a webapp that is not on port 3001.
+ *
+ * **What it does not assert.** The reveal's YouTube player. The fixture video ids are not
+ * real YouTube ids, so YouTube's IFrame API refuses them and leaves no iframe to look at.
+ * The thumbnail itself is a canvas with a cross-origin image, which cannot be read back, so
+ * "both see the same thumbnail" is checked as both showing the same round with a drawn
+ * canvas; the server sends one thumbnail per round to everyone.
+ */
+
+const PLAYLIST_LINK = 'https://www.youtube.com/playlist?list=PLfixture0001';
+const ROUND_COUNT = 2;
+
+/** Titles of the fixture videos, all of which contain "Fixture:". */
+const ANSWER_HEADING = /^Fixture: /;
+
+async function createRoomAsHost(page: Page): Promise<string> {
+  await page.goto('/play/new');
+  // The form is server-rendered: submitting before hydration would be a native form post.
+  await page.waitForLoadState('networkidle');
+
+  await page.getByLabel('YouTube playlist link').fill(PLAYLIST_LINK);
+  await page.getByRole('button', { name: 'Import playlist' }).click();
+  await expect(page.getByText('Playable videos: 7. Channels: 3.')).toBeVisible();
+
+  await page.getByLabel('Rounds', { exact: true }).fill(String(ROUND_COUNT));
+  await page.getByLabel('Seconds per round').fill('10');
+  await page.getByRole('radio', { name: /^Live/ }).check();
+  await page.getByLabel('Your nickname').fill('A');
+  await page.getByRole('button', { name: 'Create game' }).click();
+
+  await page.waitForURL(/\/play\/[^/]+$/);
+  await expect(page.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
+  return page.url();
+}
+
+async function joinAsGuest(page: Page, roomLink: string): Promise<void> {
+  await page.goto(roomLink);
+  await page.getByLabel('Your nickname').fill('B');
+  await page.getByRole('button', { name: 'Join game' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
+}
+
+/** Searches the playlist for `query`, picks the first match and locks it in. */
+async function guess(page: Page, query: string): Promise<void> {
+  await page.getByLabel('Search the playlist').fill(query);
+  await page.getByRole('button', { name: new RegExp(query) }).first().click();
+  // Enabled only once every player's thumbnail has loaded and the timer is running.
+  await page.getByRole('button', { name: 'Lock in' }).click();
+}
+
+/** The list rows that name `pick` as somebody's locked-in guess, not search results. */
+function lockedPickRows(page: Page, pick: string): Locator {
+  return page.locator('[data-player-row]').filter({ hasText: pick });
+}
+
+async function expectRound(page: Page, roundIndex: number): Promise<void> {
+  await expect(page.getByText(`Round ${roundIndex} of ${ROUND_COUNT}`)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'The thumbnail of the video to guess' })).toBeVisible();
+  await expect(page.getByText('Thumbnail from YouTube')).toBeVisible();
+}
+
+test('two players play a private room to the final standings', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+
+  try {
+    const roomLink = await createRoomAsHost(host);
+    await joinAsGuest(guest, roomLink);
+
+    // The lobby lists both players on both screens.
+    for (const page of [host, guest]) {
+      await expect(page.getByText('Players: 2')).toBeVisible();
+    }
+
+    await host.getByRole('button', { name: 'Start game' }).click();
+
+    // Round 1: the same round on both screens, a drawn thumbnail, and no YouTube player.
+    for (const page of [host, guest]) {
+      await expectRound(page, 1);
+      await expect(page.locator('iframe')).toHaveCount(0);
+    }
+
+    // The host locks in first. The guest, still guessing, must not see the host's pick.
+    await guess(host, 'Ocean');
+    await expect(lockedPickRows(host, 'Fixture: Ocean Waves')).toHaveCount(1);
+    await expect(guest.getByText('Locked in')).toBeVisible();
+    await guest.getByLabel('Search the playlist').fill('Sourdough');
+    await expect(lockedPickRows(guest, 'Fixture: Ocean Waves')).toHaveCount(0);
+    await expect(guest.locator('iframe')).toHaveCount(0);
+
+    // Once the guest locks in too, every player has locked in and the round ends.
+    await guest.getByRole('button', { name: /Sourdough/ }).first().click();
+    await guest.getByRole('button', { name: 'Lock in' }).click();
+
+    // Reveal: both see the same answer and the host moves the game on.
+    const hostAnswer = host.getByRole('heading', { name: ANSWER_HEADING });
+    const guestAnswer = guest.getByRole('heading', { name: ANSWER_HEADING });
+    await expect(hostAnswer).toBeVisible();
+    await expect(guestAnswer).toBeVisible();
+    expect(await guestAnswer.innerText()).toBe(await hostAnswer.innerText());
+    await expect(guest.getByText('Waiting for the host to continue.')).toBeVisible();
+
+    await host.getByRole('button', { name: 'Next round' }).click();
+
+    // Round 2, played the same way.
+    for (const page of [host, guest]) {
+      await expectRound(page, 2);
+      await expect(page.locator('iframe')).toHaveCount(0);
+    }
+    await guess(host, 'Alphabet');
+    await guess(guest, 'Alphabet');
+
+    await expect(host.getByRole('heading', { name: ANSWER_HEADING })).toBeVisible();
+    await expect(guest.getByRole('heading', { name: ANSWER_HEADING })).toBeVisible();
+    await host.getByRole('button', { name: 'Show the results' }).click();
+
+    // Final standings: the same two players, in the same order, on both screens.
+    for (const page of [host, guest]) {
+      await expect(page.getByRole('heading', { name: 'Final standings' })).toBeVisible();
+      await expect(page.locator('[data-standing-row]')).toHaveCount(2);
+    }
+    const hostStandings = await host.locator('[data-standing-row]').allInnerTexts();
+    const guestStandings = await guest.locator('[data-standing-row]').allInnerTexts();
+    // The "You" badge differs per screen; the nicknames and points do not.
+    const withoutYou = (rows: string[]): string[] => rows.map((row) => row.replace(/\s*You\s*/, ' ').replace(/\s+/g, ' ').trim());
+    expect(withoutYou(guestStandings)).toEqual(withoutYou(hostStandings));
+    const nicknames = withoutYou(hostStandings).map((row) => row.split(' ')[1]);
+    expect([...nicknames].sort()).toEqual(['A', 'B']);
+  } finally {
+    await hostContext.close();
+    await guestContext.close();
+  }
+});

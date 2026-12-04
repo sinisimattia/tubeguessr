@@ -1,0 +1,12 @@
+{
+  "name": "e2e",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "e2e",
+  "targets": {
+    "e2e":       { "executor": "nx:run-commands", "options": { "command": "playwright test --config playwright.config.ts", "cwd": "e2e" } },
+    "e2e-list":  { "executor": "nx:run-commands", "options": { "command": "playwright test --config playwright.config.ts --list", "cwd": "e2e" } },
+    "lint":      { "executor": "nx:run-commands", "options": { "command": "eslint .", "cwd": "e2e" } },
+    "typecheck": { "executor": "nx:run-commands", "options": { "command": "tsc --noEmit", "cwd": "e2e" } }
+  }
+}
