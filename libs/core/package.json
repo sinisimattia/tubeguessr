@@ -187,6 +187,30 @@
     "./users/types": {
       "types": "./dist/users/types/index.d.ts",
       "default": "./dist/users/types/index.js"
+    },
+    "./games/contracts": {
+      "types": "./dist/games/contracts/index.d.ts",
+      "default": "./dist/games/contracts/index.js"
+    },
+    "./games/enums": {
+      "types": "./dist/games/enums/index.d.ts",
+      "default": "./dist/games/enums/index.js"
+    },
+    "./games/errors": {
+      "types": "./dist/games/errors/index.d.ts",
+      "default": "./dist/games/errors/index.js"
+    },
+    "./games/policies": {
+      "types": "./dist/games/policies/index.d.ts",
+      "default": "./dist/games/policies/index.js"
+    },
+    "./games/testing": {
+      "types": "./dist/games/testing/index.d.ts",
+      "default": "./dist/games/testing/index.js"
+    },
+    "./games/types": {
+      "types": "./dist/games/types/index.d.ts",
+      "default": "./dist/games/types/index.js"
     }
   },
   "scripts": {
