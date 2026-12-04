@@ -50,6 +50,8 @@ const ADR_DIR = join(TEMPLATE_ROOT, 'docs', 'adrs');
 /** Directories whose contents are installed or generated, never written here. */
 const SKIP = new Set([
   'node_modules', 'dist', 'coverage', '.git', '.nx', '.output', '.nuxt', '.turbo',
+  // Git-ignored scratch space for agent workflows; nothing in it ships.
+  '.superpowers',
 ]);
 
 /** The file kinds a citation is written in. */
@@ -101,9 +103,14 @@ const here = (file: string): string => relative(TEMPLATE_ROOT, file);
  * path, and documents are precisely what the paragraph at the top of this file
  * is about, so they are held to it too. `.claude/` is the one exception: its
  * prompts write paths as illustrations of the shape a path takes, and some
- * deliberately name files that do not exist.
+ * deliberately name files that do not exist. `docs/plans/` is the other: an
+ * implementation plan names the files it is about to create, so until the plan
+ * is carried out its paths point at code that does not exist yet by design.
  */
-const pointsAtCode = (file: string): boolean => here(file).split(sep)[0] !== '.claude';
+const pointsAtCode = (file: string): boolean => {
+  const parts = here(file).split(sep);
+  return parts[0] !== '.claude' && !(parts[0] === 'docs' && parts[1] === 'plans');
+};
 
 describe('ADR references', () => {
   const files = filesUnder(TEMPLATE_ROOT);
