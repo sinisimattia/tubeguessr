@@ -5,6 +5,10 @@ import type { RoomPlayerRow } from '~/types';
  * A room before its first round: who is here, the link to bring others, and, for the host
  * alone, the button that starts the game.
  *
+ * In a streamer room (`viewerCount` given) the heading counts viewers instead, `players` is
+ * whatever rows the page chose to list (a viewer's own; none for the host, whose viewer list
+ * is its own organism), and start waits for a first viewer, as the room does.
+ *
  * Presentational: it is handed the players and emits `start`. Whether this client may start
  * is the room's to decide (it ignores `start` from anyone but the host); `isHost` only
  * decides whether the button is offered. Copying the link is the one thing done here, since
@@ -17,9 +21,13 @@ interface Props {
   isHost: boolean;
   /** The address that brings someone into this room. */
   inviteLink: string;
+  /** Streamer rooms: how many viewers are connected; `null` in a normal room. */
+  viewerCount?: number | null;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  viewerCount: null,
+});
 
 const emit = defineEmits<{
   /** The host asked to begin the first round. */
@@ -27,6 +35,9 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+/** Whether this is a streamer room waiting for its first viewer, which the room cannot start. */
+const waitingForViewers = computed(() => props.viewerCount === 0);
 
 /** Whether the link was just copied; shown until the next attempt. */
 const copied = ref(false);
@@ -58,7 +69,11 @@ async function copyLink(): Promise<void> {
 
     <AppStack gap="sm">
       <AppHeading as="h3" size="sm">
-        {{ t('game.lobby.players', { count: players.length }) }}
+        {{
+          viewerCount === null
+            ? t('game.lobby.players', { count: players.length })
+            : t('game.lobby.viewers', { count: viewerCount })
+        }}
       </AppHeading>
       <AppStack as="ul" gap="xs">
         <AppStack
@@ -78,9 +93,14 @@ async function copyLink(): Promise<void> {
       </AppStack>
     </AppStack>
 
-    <AppButton v-if="isHost" size="lg" data-start-game @click="emit('start')">
-      {{ t('game.lobby.start') }}
-    </AppButton>
+    <AppStack v-if="isHost" gap="sm">
+      <AppButton size="lg" :disabled="waitingForViewers" data-start-game @click="emit('start')">
+        {{ t('game.lobby.start') }}
+      </AppButton>
+      <AppText v-if="waitingForViewers" size="sm" color="muted">
+        {{ t('game.lobby.needsViewers') }}
+      </AppText>
+    </AppStack>
     <AppText v-else size="sm" color="muted">{{ t('game.lobby.waitingForHost') }}</AppText>
   </AppStack>
 </template>

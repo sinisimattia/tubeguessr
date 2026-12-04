@@ -34,6 +34,14 @@ describe('toGameRefusalReason', () => {
       .toBe(GameRefusalReason.InvalidNickname);
   });
 
+  it('reads a join from an address the host removed, by name and by number', () => {
+    // `BarredFromRoomError` is the game server's, like the nickname refusal.
+    expect(toGameRefusalReason(GameServerErrorCode.Barred, 'BarredFromRoomError'))
+      .toBe(GameRefusalReason.Barred);
+    expect(toGameRefusalReason(GameServerErrorCode.Barred, 'SomethingElse'))
+      .toBe(GameRefusalReason.Barred);
+  });
+
   it('reads too many rooms from one address, by name and by number', () => {
     expect(toGameRefusalReason(GameServerErrorCode.TooManyRooms, 'TooManyRoomsError'))
       .toBe(GameRefusalReason.TooManyRooms);

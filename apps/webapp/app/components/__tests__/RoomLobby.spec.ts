@@ -60,4 +60,30 @@ describe('RoomLobby', () => {
 
     expect(host.emitted('start')).toHaveLength(1);
   });
+
+  describe('in a streamer room', () => {
+    it('counts viewers rather than players', () => {
+      const text = mountLobby({ viewerCount: 42, players: [PLAYERS[1]] }).text();
+
+      expect(text).toContain('game.lobby.viewers|{"count":42}');
+      expect(text).not.toContain('game.lobby.players');
+      expect(text).toContain('Grace');
+    });
+
+    it('does not let the host start without a viewer, and says why', () => {
+      const wrapper = mountLobby({ isHost: true, viewerCount: 0, players: [] });
+
+      expect(wrapper.find('[data-start-game]').attributes('disabled')).toBeDefined();
+      expect(wrapper.text()).toContain('game.lobby.needsViewers');
+    });
+
+    it('lets the host start once a viewer is in', async () => {
+      const wrapper = mountLobby({ isHost: true, viewerCount: 1, players: [] });
+
+      await wrapper.find('[data-start-game]').trigger('click');
+
+      expect(wrapper.emitted('start')).toHaveLength(1);
+      expect(wrapper.text()).not.toContain('game.lobby.needsViewers');
+    });
+  });
 });

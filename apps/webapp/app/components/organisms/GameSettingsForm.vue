@@ -70,6 +70,7 @@ const roundTimerSecondsInput = ref(String(initial.roundTimerSeconds));
 const firstLockInCountdownEnabled = ref(initial.firstLockInCountdownEnabled);
 const firstLockInCountdownSecondsInput = ref(String(initial.firstLockInCountdownSeconds));
 const speedBonusEnabled = ref(initial.speedBonusEnabled);
+const streamerMode = ref(initial.streamerMode);
 const nickname = ref('');
 /** Whether create has been pressed, which is when an empty nickname starts to matter. */
 const attempted = ref(false);
@@ -92,6 +93,7 @@ const settings = computed<GameSettings>(() => ({
   firstLockInCountdownEnabled: firstLockInCountdownEnabled.value,
   firstLockInCountdownSeconds: Number(firstLockInCountdownSecondsInput.value),
   speedBonusEnabled: speedBonusEnabled.value,
+  streamerMode: streamerMode.value,
 }));
 
 /** The one setting core refused, and what to tell the person about it. */
@@ -258,6 +260,14 @@ function submit(): void {
       v-model="speedBonusEnabled"
       :label="t('game.settings.speedBonusEnabled')"
       :description="t('game.settings.speedBonusEnabledHint')"
+      :disabled="pending"
+    />
+
+    <AppToggle
+      id="game-streamer-mode"
+      v-model="streamerMode"
+      :label="t('game.settings.streamerMode')"
+      :description="t('game.settings.streamerModeHint')"
       :disabled="pending"
     />
 

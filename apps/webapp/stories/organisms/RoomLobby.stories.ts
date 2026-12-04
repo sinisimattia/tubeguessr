@@ -15,6 +15,7 @@ const meta = {
   argTypes: {
     isHost: { control: 'boolean' },
     inviteLink: { control: 'text' },
+    viewerCount: { control: 'number' },
   },
   args: { players, inviteLink: 'http://localhost:3001/play/aBc123XyZ' },
 } satisfies Meta<typeof RoomLobby>;
@@ -32,3 +33,17 @@ export const Guest: Story = {
 };
 
 export const Alone: Story = { args: { isHost: true, players: players.slice(0, 1) } };
+
+export const StreamerHost: Story = { args: { isHost: true, players: [], viewerCount: 128 } };
+
+export const StreamerHostWithoutViewers: Story = {
+  args: { isHost: true, players: [], viewerCount: 0 },
+};
+
+export const StreamerViewer: Story = {
+  args: {
+    isHost: false,
+    players: [{ ...players[1]!, isSelf: true }],
+    viewerCount: 128,
+  },
+};

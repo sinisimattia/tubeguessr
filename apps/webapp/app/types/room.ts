@@ -3,10 +3,13 @@ import type {
   GameFinishedPayload,
   GuessLockedPayload,
   GuessRejectedPayload,
+  PickSummaryPayload,
   RoundRevealPayload,
   RoundScore,
   RoundStartPayload,
   RoundTimerPayload,
+  ViewerFinishedPayload,
+  ViewerRevealPayload,
 } from '@tubeguessr/core/games/types';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 
@@ -39,6 +42,8 @@ export interface RoomPlayer {
   hasLockedIn: boolean;
   /** When the player joined, in milliseconds since the Unix epoch (UTC). */
   connectedAt: number;
+  /** Streamer rooms: whether this seat is the host, who watches and does not play. */
+  spectator: boolean;
 }
 
 /** The settings a room shows, as its state mirrors them. */
@@ -51,6 +56,8 @@ export interface RoomSettings {
   roundTimerSeconds: number;
   /** When guesses become visible to other players. */
   guessVisibility: GuessVisibility;
+  /** Whether the room is a streamer room: the host watches and runs it for an audience. */
+  streamerMode: boolean;
 }
 
 /** The room's synced state at one moment, read out of the live schema into plain data. */
@@ -67,8 +74,15 @@ export interface GameRoomSnapshot {
   importId: PlaylistImportId | null;
   /** The settings mirrored by the room. */
   settings: RoomSettings;
-  /** The players, oldest first. */
+  /**
+   * The players, oldest first. In a streamer room a viewer's state holds only their own
+   * entry, and the host's holds every one.
+   */
   players: RoomPlayer[];
+  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window; 0 in a normal room. */
+  viewerCount: number;
+  /** Streamer rooms: how many viewers have locked in this round; 0 in a normal room. */
+  lockedInCount: number;
 }
 
 /** Everything a room says, as the game store wants to hear it. */
@@ -87,6 +101,12 @@ export interface GameRoomListener {
   readonly roundReveal: (message: RoundRevealPayload) => void;
   /** The game is over. */
   readonly gameFinished: (message: GameFinishedPayload) => void;
+  /** Streamer rooms: what the locked-in viewers picked so far, for a viewer who has locked in. */
+  readonly pickSummary: (message: PickSummaryPayload) => void;
+  /** Streamer rooms: the round is over, as this client sees it. */
+  readonly viewerReveal: (message: ViewerRevealPayload) => void;
+  /** Streamer rooms: the game is over, with the top list as this client sees it. */
+  readonly viewerFinished: (message: ViewerFinishedPayload) => void;
   /**
    * The connection closed, for any reason.
    *
@@ -142,4 +162,16 @@ export interface RevealRow {
   pickLabel: string | null;
   /** Their points for the round. */
   score: RoundScore;
+}
+
+/** One pick of a streamer room's summary, ready to show. */
+export interface PickShareRow {
+  /** What tells the rows apart: the video, or the channel for a channel-only pick. */
+  key: string;
+  /** The picked video's title, or the channel's name; `null` when it names nothing known. */
+  label: string | null;
+  /** How many viewers made this pick. */
+  count: number;
+  /** Its share of the viewers who locked in, as a whole percentage (0 to 100). */
+  percentage: number;
 }

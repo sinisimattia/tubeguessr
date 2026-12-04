@@ -60,10 +60,12 @@ const {
   acknowledgeThumbnail,
   createGame,
   joinGame,
+  kickPlayer,
   listenToRoom,
   reconnectGame,
   requestNextRound,
   sendGuess,
+  skipRound,
   startGame,
 } = await import('../game.fetchers');
 const { GameServerRefusal } = await import('../GameServerRefusal');
@@ -167,6 +169,9 @@ describe('game fetchers', () => {
           guessRejected: record('guessRejected'),
           roundReveal: record('roundReveal'),
           gameFinished: record('gameFinished'),
+          pickSummary: record('pickSummary'),
+          viewerReveal: record('viewerReveal'),
+          viewerFinished: record('viewerFinished'),
           left: record('left'),
         },
       };
@@ -212,12 +217,63 @@ describe('game fetchers', () => {
         roundIndex: 2,
         roundEndsAt: 42,
         importId: 'import-1',
-        settings: { mode: 'regular', roundCount: 3, roundTimerSeconds: 30, guessVisibility: 'end_of_round' },
+        settings: {
+          mode: 'regular',
+          roundCount: 3,
+          roundTimerSeconds: 30,
+          guessVisibility: 'end_of_round',
+          streamerMode: false,
+        },
         players: [
-          { sessionId: 'session-early', nickname: 'Early', score: 10, hasLockedIn: true, connectedAt: 0 },
-          { sessionId: 'session-self', nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1 },
+          {
+            sessionId: 'session-early', nickname: 'Early', score: 10, hasLockedIn: true, connectedAt: 0, spectator: false,
+          },
+          {
+            sessionId: 'session-self', nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1, spectator: false,
+          },
         ],
+        viewerCount: 0,
+        lockedInCount: 0,
       }]]);
+    });
+
+    it('reads a streamer room\'s setting, spectating seat and counts', () => {
+      const fake = fakeGameRoom('room-1', 'session-self');
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+
+      fake.changeState((state) => {
+        state.settings.streamerMode = true;
+        state.players.set('session-self', {
+          nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1, spectator: true,
+        });
+        state.viewerCount = 250;
+        state.lockedInCount = 40;
+      });
+
+      expect(heard[0]?.[1]).toMatchObject({
+        settings: { streamerMode: true },
+        players: [{ sessionId: 'session-self', spectator: true }],
+        viewerCount: 250,
+        lockedInCount: 40,
+      });
+    });
+
+    it('passes each streamer-room message to its own handler', () => {
+      const fake = fakeGameRoom();
+      const { listener, heard } = recordingListener();
+      listenToRoom(fake.room, listener);
+      const leaderboard = { top: [], own: null, total: 0 };
+
+      fake.deliver(GameServerMessage.PickSummary, { lockedInCount: 1, viewerCount: 2, picks: [] });
+      fake.deliver(GameServerMessage.ViewerReveal, { skipped: true, leaderboard });
+      fake.deliver(GameServerMessage.ViewerFinished, { leaderboard });
+
+      expect(heard).toEqual([
+        ['pickSummary', { lockedInCount: 1, viewerCount: 2, picks: [] }],
+        ['viewerReveal', { skipped: true, leaderboard }],
+        ['viewerFinished', { leaderboard }],
+      ]);
     });
 
     it('reads an empty import id as none', () => {
@@ -267,6 +323,18 @@ describe('game fetchers', () => {
       sendGuess(fake.room, pick);
 
       expect(fake.sent[0]?.message).toEqual({ videoId: 'v', channelId: 'c' });
+    });
+
+    it('sends the streamer host\'s skip and kick', () => {
+      const fake = fakeGameRoom();
+
+      skipRound(fake.room);
+      kickPlayer(fake.room, 'session-other');
+
+      expect(fake.sent).toEqual([
+        { type: GameClientMessage.Skip, message: undefined },
+        { type: GameClientMessage.Kick, message: { sessionId: 'session-other' } },
+      ]);
     });
   });
 });

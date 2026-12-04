@@ -3,11 +3,12 @@
 export type { IconName } from './ui';
 export type { ChallengedSignIn, LoginOutcome, OwnSession, SignInResult } from './account';
 export { API_ERROR_CODES, FEDERATED_REFUSAL_CODES } from './api';
-export { GameRefusalReason, GameServerErrorCode, PlaylistImportFailure } from './game';
+export { GameRefusalReason, GameServerErrorCode, PlaylistImportFailure, RoomEndReason } from './game';
 export type { GameRoom, GameSubmission, PlaylistSummary } from './game';
 // The room protocol is core's; re-exported so a consumer's `~/types` import stays one line.
 export {
   GameClientMessage,
+  GameCloseCode,
   GameServerMessage,
   GuessRejectionReason,
 } from '@tubeguessr/core/games/enums';
@@ -15,10 +16,17 @@ export type {
   GameFinishedPayload,
   GuessLockedPayload,
   GuessRejectedPayload,
+  KickPayload,
+  Leaderboard,
+  PickShare,
+  PickSummaryPayload,
+  RankedStanding,
   RoundRevealPayload,
   RoundStartPayload,
   RoundTimerPayload,
   Standing,
+  ViewerFinishedPayload,
+  ViewerRevealPayload,
 } from '@tubeguessr/core/games/types';
 export type {
   ChannelOption,
@@ -26,6 +34,7 @@ export type {
   GameRoomListener,
   GameRoomSnapshot,
   GuessPick,
+  PickShareRow,
   RevealRow,
   RoomPlayer,
   RoomReconnection,

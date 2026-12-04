@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RoomPhase } from '@tubeguessr/core/games/enums';
+import { buildPickShareRows } from '~/utils/buildPickShareRows';
 import { buildPlayerRows } from '~/utils/buildPlayerRows';
 import { buildRevealRows } from '~/utils/buildRevealRows';
 
@@ -20,6 +21,12 @@ import { buildRevealRows } from '~/utils/buildRevealRows';
  * elsewhere leaves the room on purpose, which the server acts on at once. A closed or
  * reloaded tab drops the connection instead: the server keeps that player's seat, score and
  * host role for its short reconnection window, and a reload comes back into it.
+ *
+ * **A streamer room has two screens per phase.** The host watches and runs the game: no
+ * guess input ever, a count of lock-ins rather than anyone's picks (the host's screen is on
+ * stream), skip and next, and the viewer list with its kick buttons. A viewer plays as in a
+ * normal room but sees counts, a pick summary once locked in, and the top list with their
+ * own place. A normal room renders exactly as it did before streamer rooms existed.
  *
  * **Search runs over the import's own videos**, read from the backend by the id the room's
  * state carries: the room never sends titles or channels before a reveal.
@@ -49,10 +56,19 @@ const {
   standings,
   connectionLost,
   reconnecting,
+  isStreamerRoom,
+  viewerCount,
+  lockedInCount,
+  pickSummary,
+  viewerReveal,
+  viewerStandings,
+  endedReason,
   startGame,
   acknowledgeThumbnail,
   lockIn,
   nextRound,
+  skipRound,
+  kickPlayer,
   leaveRoom,
 } = useGame();
 const { playlistImport, failure: importFailure, loadImport } = usePlaylistImport();
@@ -106,6 +122,23 @@ const revealRows = computed(() => (
       })
 ));
 
+/** Whether this tab is the streamer: hosting a streamer room, watching rather than playing. */
+const isStreamer = computed(() => isStreamerRoom.value && isHost.value);
+
+/** Streamer rooms: everyone the host may remove, which is everyone but the host. */
+const viewerRows = computed(() => playerRows.value.filter((row) => !row.isHost));
+
+/** Streamer rooms: the rows the lobby lists, the viewer's own; the host has the viewer list. */
+const streamerLobbyRows = computed(() => (isStreamer.value ? [] : playerRows.value));
+
+const pickShareRows = computed(() => (
+  pickSummary.value === null ? [] : buildPickShareRows(pickSummary.value, videos.value)
+));
+
+const revealPickShareRows = computed(() => (
+  viewerReveal.value === null ? [] : buildPickShareRows(viewerReveal.value.picks, videos.value)
+));
+
 const roundCount = computed(() => settings.value?.roundCount ?? 0);
 const isLastRound = computed(() => (round.value?.roundIndex ?? 0) >= roundCount.value);
 
@@ -153,6 +186,11 @@ onBeforeUnmount(() => {
             </AppButton>
           </AppStack>
 
+          <AppStack v-else-if="endedReason !== null" gap="md">
+            <AppAlert variant="warning">{{ t(`game.ended.${endedReason}`) }}</AppAlert>
+            <AppLink to="/">{{ t('game.room.backHome') }}</AppLink>
+          </AppStack>
+
           <AppStack v-else-if="connectionLost" gap="md">
             <AppAlert variant="error">{{ t('game.room.connectionLost') }}</AppAlert>
             <AppLink to="/">{{ t('game.room.backHome') }}</AppLink>
@@ -166,13 +204,64 @@ onBeforeUnmount(() => {
               {{ t(`game.playlistErrors.${importFailure}`) }}
             </AppAlert>
 
+            <AppStack v-if="phase === RoomPhase.Lobby && isStreamerRoom" gap="xl">
+              <RoomLobby
+                :players="streamerLobbyRows"
+                :is-host="isHost"
+                :invite-link="inviteLink"
+                :viewer-count="viewerCount"
+                @start="startGame"
+              />
+              <ViewerList v-if="isStreamer" :viewers="viewerRows" @kick="kickPlayer" />
+            </AppStack>
+
             <RoomLobby
-              v-if="phase === RoomPhase.Lobby"
+              v-else-if="phase === RoomPhase.Lobby"
               :players="playerRows"
               :is-host="isHost"
               :invite-link="inviteLink"
               @start="startGame"
             />
+
+            <AppStack
+              v-else-if="phase === RoomPhase.Round && round !== null && isStreamerRoom"
+              gap="lg"
+            >
+              <RoundThumbnail
+                :round-index="round.roundIndex"
+                :round-count="roundCount"
+                :thumbnail-url="round.thumbnailUrl"
+                :seconds-left="secondsLeft"
+                @loaded="acknowledgeThumbnail"
+              />
+              <StreamerRoundStatus
+                :locked-in-count="lockedInCount"
+                :viewer-count="viewerCount"
+                :can-skip="isStreamer"
+                @skip="skipRound"
+              />
+              <ViewerList v-if="isStreamer" :viewers="viewerRows" @kick="kickPlayer" />
+              <template v-else>
+                <AppAlert v-if="hasLockedIn" variant="success" density="compact">
+                  {{ t('game.lockIn.waitingForOthers') }}
+                </AppAlert>
+                <VideoSearch
+                  v-else-if="settings !== null"
+                  :key="round.roundIndex"
+                  :videos="videos"
+                  :mode="settings.mode"
+                  :disabled="guessingClosed"
+                  :pending="awaitingLockIn"
+                  :rejection="guessRejection"
+                  @guess="lockIn"
+                />
+                <PickSummary
+                  v-if="pickSummary !== null"
+                  :rows="pickShareRows"
+                  :locked-in-count="pickSummary.lockedInCount"
+                />
+              </template>
+            </AppStack>
 
             <AppStack
               v-else-if="phase === RoomPhase.Round && round !== null"
@@ -202,6 +291,38 @@ onBeforeUnmount(() => {
             </AppStack>
 
             <RoundReveal
+              v-else-if="phase === RoomPhase.Reveal && viewerReveal !== null"
+              :answer="viewerReveal.answer"
+              :rows="[]"
+              :is-host="isHost"
+              :is-last-round="isLastRound"
+              :skipped="viewerReveal.skipped"
+              @next="nextRound"
+            >
+              <template #results>
+                <AppStack gap="lg">
+                  <AppText
+                    v-if="viewerReveal.own !== null && !viewerReveal.skipped"
+                    size="base"
+                    color="default"
+                    weight="medium"
+                  >
+                    {{ t('game.reveal.yourPoints', { points: viewerReveal.own.score.total }) }}
+                  </AppText>
+                  <PickSummary
+                    v-if="!viewerReveal.skipped"
+                    :rows="revealPickShareRows"
+                    :locked-in-count="viewerReveal.picks.lockedInCount"
+                  />
+                  <ViewerLeaderboard
+                    :leaderboard="viewerReveal.leaderboard"
+                    :session-id="sessionId"
+                  />
+                </AppStack>
+              </template>
+            </RoundReveal>
+
+            <RoundReveal
               v-else-if="phase === RoomPhase.Reveal && reveal !== null"
               :answer="reveal.answer"
               :rows="revealRows"
@@ -209,6 +330,15 @@ onBeforeUnmount(() => {
               :is-last-round="isLastRound"
               @next="nextRound"
             />
+
+            <AppStack v-else-if="phase === RoomPhase.Finished && viewerStandings !== null" gap="lg">
+              <ViewerLeaderboard
+                :leaderboard="viewerStandings"
+                :session-id="sessionId"
+                :heading="t('game.standings.title')"
+              />
+              <AppLink to="/play/new" variant="button">{{ t('game.standings.playAgain') }}</AppLink>
+            </AppStack>
 
             <FinalStandings
               v-else-if="phase === RoomPhase.Finished && standings !== null"

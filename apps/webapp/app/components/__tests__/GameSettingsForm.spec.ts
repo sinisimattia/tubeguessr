@@ -193,6 +193,27 @@ describe('GameSettingsForm', () => {
     });
   });
 
+  describe('streamer mode', () => {
+    it('is off by default, with a hint saying what it does', () => {
+      const wrapper = mountForm();
+
+      expect(wrapper.find('#game-streamer-mode').attributes('aria-checked')).toBe('false');
+      expect(wrapper.text()).toContain('game.settings.streamerMode');
+      expect(wrapper.text()).toContain('game.settings.streamerModeHint');
+    });
+
+    it('is emitted when switched on', async () => {
+      const wrapper = mountForm();
+      await wrapper.find('#game-nickname').setValue('Ada');
+
+      await wrapper.find('#game-streamer-mode').trigger('click');
+      await wrapper.find('form').trigger('submit');
+
+      const [submission] = wrapper.emitted('submit')?.[0] as [GameSubmission];
+      expect(submission.settings).toEqual({ ...defaultGameSettings(), streamerMode: true });
+    });
+  });
+
   describe('the first lock-in countdown', () => {
     it('shows its seconds only while it is switched on', async () => {
       const wrapper = mountForm();

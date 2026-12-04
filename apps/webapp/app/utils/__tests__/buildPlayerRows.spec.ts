@@ -11,8 +11,8 @@ describe('buildPlayerRows', () => {
   it('marks the host and the viewer, and names the picks it was told', () => {
     const rows = buildPlayerRows({
       players: [
-        { sessionId: 's-1', nickname: 'Ada', score: 0, hasLockedIn: true, connectedAt: 1 },
-        { sessionId: 's-2', nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2 },
+        { sessionId: 's-1', nickname: 'Ada', score: 0, hasLockedIn: true, connectedAt: 1, spectator: false },
+        { sessionId: 's-2', nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2, spectator: false },
       ],
       hostSessionId: 's-2',
       sessionId: 's-1',

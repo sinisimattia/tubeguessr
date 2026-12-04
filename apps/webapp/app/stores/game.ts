@@ -1,13 +1,15 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
-import { RoomPhase } from '@tubeguessr/core/games/enums';
+import { GameCloseCode, RoomPhase } from '@tubeguessr/core/games/enums';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import {
   acknowledgeThumbnail as sendThumbnailAcknowledgement,
+  kickPlayer as sendKick,
   listenToRoom,
   reconnectGame,
   requestNextRound,
   sendGuess,
+  skipRound as sendSkip,
   startGame,
 } from '~/fetchers/game.fetchers';
 import type {
@@ -16,11 +18,15 @@ import type {
   GameRoomSnapshot,
   GuessPick,
   GuessRejectionReason,
+  Leaderboard,
+  PickSummaryPayload,
   RoomPlayer,
   RoomSettings,
   RoundRevealPayload,
   Standing,
+  ViewerRevealPayload,
 } from '~/types';
+import { RoomEndReason } from '~/types';
 import {
   forgetRoomReconnection,
   readRoomReconnection,
@@ -58,6 +64,16 @@ const RESUME_DELAYS_MILLISECONDS: readonly number[] = [0, 1_000];
  * seat to come back to, so the store does not try.
  */
 const CONSENTED_CLOSE_CODE = 4000;
+
+/**
+ * The close codes a streamer room ends a connection with on purpose, and what each tells the
+ * person. Like a consented leave, neither leaves a seat to come back to: a kicked viewer is
+ * removed at once and barred, and a room the host closed is gone.
+ */
+const END_REASON_BY_CLOSE_CODE: Readonly<Record<number, RoomEndReason>> = {
+  [GameCloseCode.Kicked]: RoomEndReason.Kicked,
+  [GameCloseCode.ClosedByHost]: RoomEndReason.ClosedByHost,
+};
 
 /** Resolves after a delay; at once for 0. */
 function wait(milliseconds: number): Promise<void> {
@@ -156,6 +172,21 @@ export const useGameStore = defineStore('game', () => {
   /** The final standings `game:finished` sent, or `null`. */
   const finalStandings = shallowRef<Standing[] | null>(null);
 
+  /**
+   * Streamer rooms: what the locked-in viewers have picked so far this round, or `null`.
+   * The room sends it only to a viewer who has locked in, and only in live visibility.
+   */
+  const pickSummary = shallowRef<PickSummaryPayload | null>(null);
+
+  /** Streamer rooms: the last round's reveal as this client sees it, while it is shown. */
+  const viewerReveal = shallowRef<ViewerRevealPayload | null>(null);
+
+  /** Streamer rooms: the final top list as this client sees it, or `null`. */
+  const viewerStandings = shallowRef<Leaderboard | null>(null);
+
+  /** Why the room ended this tab's place in it on purpose, or `null`. */
+  const endedReason = ref<RoomEndReason | null>(null);
+
   /** Why this player's last guess was refused, or `null`. */
   const guessRejection = ref<GuessRejectionReason | null>(null);
 
@@ -200,6 +231,26 @@ export const useGameStore = defineStore('game', () => {
   /** The settings the room mirrors, or `null` before the state arrives. */
   const settings = computed<RoomSettings | null>(() => snapshot.value?.settings ?? null);
 
+  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window; 0 in a normal room. */
+  const viewerCount = computed<number>(() => snapshot.value?.viewerCount ?? 0);
+
+  /** Streamer rooms: how many viewers have locked in this round; 0 in a normal room. */
+  const lockedInCount = computed<number>(() => snapshot.value?.lockedInCount ?? 0);
+
+  /**
+   * Whether the room is a streamer room.
+   *
+   * The setting says so once the state arrives; a spectating seat in the state (the host's,
+   * as the host sees it) or a message only streamer rooms send says so as well, so the
+   * answer does not wait on any one of them.
+   */
+  const isStreamerRoom = computed<boolean>(() => (
+    snapshot.value?.settings.streamerMode === true
+    || snapshot.value?.players.some((player) => player.spectator) === true
+    || viewerReveal.value !== null
+    || viewerStandings.value !== null
+  ));
+
   /** The playlist import the room plays, or `null` before the state says. */
   const importId = computed<PlaylistImportId | null>(() => snapshot.value?.importId ?? null);
 
@@ -237,7 +288,8 @@ export const useGameStore = defineStore('game', () => {
   const standings = computed<Standing[] | null>(() => {
     if (finalStandings.value !== null) return finalStandings.value;
     if (phase.value !== RoomPhase.Finished) return null;
-    return [...players.value]
+    return players.value
+      .filter((player) => !player.spectator)
       .sort((first, second) => second.score - first.score || first.connectedAt - second.connectedAt)
       .map(({ sessionId: playerSessionId, nickname: playerNickname, score }) => ({
         sessionId: playerSessionId,
@@ -255,6 +307,10 @@ export const useGameStore = defineStore('game', () => {
     lockedPicks.value = {};
     reveal.value = null;
     finalStandings.value = null;
+    pickSummary.value = null;
+    viewerReveal.value = null;
+    viewerStandings.value = null;
+    endedReason.value = null;
     guessRejection.value = null;
     settleGuess();
     acknowledgedRoundIndex.value = 0;
@@ -276,6 +332,8 @@ export const useGameStore = defineStore('game', () => {
         roundEndsAt.value = 0;
         lockedPicks.value = {};
         reveal.value = null;
+        pickSummary.value = null;
+        viewerReveal.value = null;
         guessRejection.value = null;
         settleGuess();
       },
@@ -306,6 +364,23 @@ export const useGameStore = defineStore('game', () => {
         messagePhase.value = RoomPhase.Finished;
         finalStandings.value = message.standings;
         reveal.value = null;
+      },
+      pickSummary: (message) => {
+        if (isHeld()) pickSummary.value = message;
+      },
+      viewerReveal: (message) => {
+        if (!isHeld()) return;
+        messagePhase.value = RoomPhase.Reveal;
+        viewerReveal.value = message;
+        pickSummary.value = null;
+        roundEndsAt.value = 0;
+        settleGuess();
+      },
+      viewerFinished: (message) => {
+        if (!isHeld()) return;
+        messagePhase.value = RoomPhase.Finished;
+        viewerStandings.value = message.leaderboard;
+        viewerReveal.value = null;
       },
       left: (code) => {
         if (isHeld()) void recover(joined, code);
@@ -347,9 +422,16 @@ export const useGameStore = defineStore('game', () => {
   /**
    * Tries to get back into a room whose connection dropped, a few times over the server's
    * reconnection window. Gives up quietly if the tab lets go of the room meanwhile, and
-   * does not try at all when the server closed the room on purpose.
+   * does not try at all when the server closed the room on purpose. A streamer room's
+   * kick or closing is said as such, rather than as a lost connection.
    */
   async function recover(dropped: GameRoom, closeCode: number): Promise<void> {
+    const ended = END_REASON_BY_CLOSE_CODE[closeCode];
+    if (ended !== undefined) {
+      endedReason.value = ended;
+      forgetRoomReconnection(dropped.roomId);
+      return;
+    }
     const url = serverUrl;
     if (url === null || closeCode === CONSENTED_CLOSE_CODE) {
       connectionLost.value = true;
@@ -456,6 +538,20 @@ export const useGameStore = defineStore('game', () => {
     if (room.value !== null) requestNextRound(room.value);
   }
 
+  /** The streamer-room host ends the running round without scoring it. */
+  function skipRound(): void {
+    if (room.value !== null) sendSkip(room.value);
+  }
+
+  /**
+   * The streamer-room host removes a viewer, who is barred from the room.
+   *
+   * @param targetSessionId - the viewer to remove
+   */
+  function kickPlayer(targetSessionId: string): void {
+    if (room.value !== null) sendKick(room.value, targetSessionId);
+  }
+
   return {
     room,
     nickname,
@@ -477,6 +573,13 @@ export const useGameStore = defineStore('game', () => {
     standings,
     connectionLost,
     reconnecting,
+    isStreamerRoom,
+    viewerCount,
+    lockedInCount,
+    pickSummary,
+    viewerReveal,
+    viewerStandings,
+    endedReason,
     adoptRoom,
     resume,
     leave,
@@ -484,5 +587,7 @@ export const useGameStore = defineStore('game', () => {
     acknowledgeThumbnail,
     guess,
     next,
+    skipRound,
+    kickPlayer,
   };
 });

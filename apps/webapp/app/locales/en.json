@@ -48,6 +48,8 @@
       "firstLockInCountdownSeconds": "Seconds left after the first lock-in",
       "speedBonusEnabled": "Speed bonus",
       "speedBonusEnabledHint": "Correct answers earn extra points for being quick.",
+      "streamerMode": "Streamer mode",
+      "streamerModeHint": "For hosting your audience: you run the game and watch while up to 300 viewers play. Your screen never shows their picks before the reveal, so it is safe to stream.",
       "nickname": "Your nickname",
       "create": "Create game"
     },
@@ -64,6 +66,7 @@
       "channelModeNeedsSeveralChannels": "Guess the channel needs a playlist with at least two channels.",
       "invalidNickname": "That nickname is not usable. Choose one with visible characters.",
       "tooManyRooms": "You have created a lot of games recently. Wait a while and try again.",
+      "barred": "The host removed someone from your network, so this room no longer lets you in.",
       "unavailable": "We could not reach the game server. Try again in a moment.",
       "unexpected": "Something went wrong talking to the game server. Try again.",
       "roomNotFound": "That room does not exist any more. Ask for a new link.",
@@ -78,16 +81,22 @@
       "backHome": "Back to the home page",
       "waitingForNextRound": "You are in. The next round starts when the host moves on."
     },
+    "ended": {
+      "kicked": "You were removed by the host.",
+      "closedByHost": "The streamer closed the room."
+    },
     "lobby": {
       "title": "Waiting for players",
       "inviteHint": "Share this link to invite others.",
       "copyLink": "Copy link",
       "copied": "Copied",
       "players": "Players: {count}",
+      "viewers": "Viewers: {count}",
       "host": "Host",
       "you": "You",
       "start": "Start game",
-      "waitingForHost": "Waiting for the host to start the game."
+      "waitingForHost": "Waiting for the host to start the game.",
+      "needsViewers": "The game can start once at least one viewer has joined."
     },
     "round": {
       "progress": "Round {roundIndex} of {roundCount}",
@@ -123,13 +132,40 @@
       "rightChannel": "Right channel",
       "nextRound": "Next round",
       "showResults": "Show the results",
-      "waitingForHost": "Waiting for the host to continue."
+      "waitingForHost": "Waiting for the host to continue.",
+      "skipped": "Round skipped. Nobody scores it.",
+      "yourPoints": "You scored {points} points this round."
     },
     "standings": {
       "title": "Final standings",
       "rank": "#{rank}",
       "points": "{points} points",
       "playAgain": "Create a new game"
+    },
+    "streamer": {
+      "lockedIn": "{count} of {total} locked in",
+      "skip": "Skip round"
+    },
+    "viewers": {
+      "title": "Viewers: {count}",
+      "filter": "Find a viewer",
+      "empty": "No viewers yet. Share the link with your audience.",
+      "noMatch": "No viewer matches that.",
+      "kick": "Remove",
+      "kickLabel": "Remove {nickname}",
+      "kickTitle": "Remove this viewer?",
+      "kickMessage": "{nickname} leaves the room at once and cannot join it again. Anyone else on the same network is kept out too."
+    },
+    "picks": {
+      "title": "Picks from {count} locked-in viewers",
+      "share": "{percentage}% ({count})",
+      "unknownPick": "A pick not in this playlist",
+      "empty": "No picks yet."
+    },
+    "leaderboard": {
+      "title": "Leaderboard",
+      "ownRank": "#{rank} of {total}",
+      "empty": "No scores yet."
     }
   },
   "legal": {

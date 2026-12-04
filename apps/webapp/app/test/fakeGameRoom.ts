@@ -8,6 +8,8 @@ export interface FakePlayerState {
   score: number;
   hasLockedIn: boolean;
   connectedAt: number;
+  /** Streamer rooms: whether this seat is the spectating host. Absent reads as `false`. */
+  spectator?: boolean;
 }
 
 /** The fake room's state, shaped like the decoded `GameRoomState` (players in a `Map`). */
@@ -22,8 +24,14 @@ export interface FakeRoomState {
     roundCount: number;
     roundTimerSeconds: number;
     guessVisibility: GuessVisibility;
+    /** Absent reads as `false`, as for a room created before the setting existed. */
+    streamerMode?: boolean;
   };
   players: Map<string, FakePlayerState>;
+  /** Streamer rooms: connected viewers. Absent reads as 0. */
+  viewerCount?: number;
+  /** Streamer rooms: viewers locked in this round. Absent reads as 0. */
+  lockedInCount?: number;
 }
 
 /** A room that records what is sent to it and lets a spec play the server's part. */

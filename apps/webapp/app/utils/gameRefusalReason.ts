@@ -8,8 +8,8 @@ import { GameRefusalReason, GameServerErrorCode } from '~/types';
  * unminified under Node, while a class bundled into this webapp may be renamed by the
  * minifier and would then never match. `utils/__tests__/gameRefusalReason.spec.ts` pins each
  * literal against the real core class, which is the check a literal cannot make of itself.
- * `InvalidNicknameError` belongs to the game server, not to core, so there is nothing to pin
- * it against but the server's own table.
+ * `InvalidNicknameError` and `BarredFromRoomError` belong to the game server, not to core, so
+ * there is nothing to pin them against but the server's own table.
  */
 const REASON_BY_ERROR_NAME: Readonly<Record<string, GameRefusalReason>> = {
   PlaylistImportNotFoundError: GameRefusalReason.ImportNotFound,
@@ -18,6 +18,7 @@ const REASON_BY_ERROR_NAME: Readonly<Record<string, GameRefusalReason>> = {
   ChannelModeNeedsSeveralChannelsError: GameRefusalReason.ChannelModeNeedsSeveralChannels,
   InvalidNicknameError: GameRefusalReason.InvalidNickname,
   TooManyRoomsError: GameRefusalReason.TooManyRooms,
+  BarredFromRoomError: GameRefusalReason.Barred,
 };
 
 /**
@@ -46,6 +47,8 @@ export function toGameRefusalReason(code: number | undefined, message: string): 
       return GameRefusalReason.InvalidSettings;
     case GameServerErrorCode.TooManyRooms:
       return GameRefusalReason.TooManyRooms;
+    case GameServerErrorCode.Barred:
+      return GameRefusalReason.Barred;
     case GameServerErrorCode.Unavailable:
       return GameRefusalReason.Unavailable;
     case GameServerErrorCode.RoomUnavailable:

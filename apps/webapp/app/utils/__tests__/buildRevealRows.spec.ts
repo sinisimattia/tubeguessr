@@ -19,8 +19,8 @@ describe('buildRevealRows', () => {
         channelPicks: { 's-1': null, 's-2': 'c-1' },
       },
       players: [
-        { sessionId: 's-1', nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1 },
-        { sessionId: 's-2', nickname: 'Grace', score: 5100, hasLockedIn: true, connectedAt: 2 },
+        { sessionId: 's-1', nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 1, spectator: false },
+        { sessionId: 's-2', nickname: 'Grace', score: 5100, hasLockedIn: true, connectedAt: 2, spectator: false },
       ],
       sessionId: 's-1',
       videos: [PlaylistVideo.fromJSON(answer)],

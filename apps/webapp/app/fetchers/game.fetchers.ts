@@ -11,11 +11,15 @@ import type {
   GuessLockedPayload,
   GuessPick,
   GuessRejectedPayload,
+  KickPayload,
+  PickSummaryPayload,
   RoomPlayer,
   RoomSettings,
   RoundRevealPayload,
   RoundStartPayload,
   RoundTimerPayload,
+  ViewerFinishedPayload,
+  ViewerRevealPayload,
 } from '~/types';
 import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
 import { GameServerRefusal } from './GameServerRefusal';
@@ -121,6 +125,7 @@ interface DecodedPlayer {
   score?: number;
   hasLockedIn?: boolean;
   connectedAt?: number;
+  spectator?: boolean;
 }
 
 /**
@@ -137,6 +142,8 @@ interface DecodedRoomState {
   importId?: string;
   settings?: Partial<RoomSettings>;
   players?: { forEach: (visit: (player: DecodedPlayer, sessionId: string) => void) => void };
+  viewerCount?: number;
+  lockedInCount?: number;
 }
 
 /**
@@ -152,6 +159,7 @@ function snapshotOf(state: DecodedRoomState): GameRoomSnapshot {
       score: player.score ?? 0,
       hasLockedIn: player.hasLockedIn ?? false,
       connectedAt: player.connectedAt ?? 0,
+      spectator: player.spectator ?? false,
     });
   });
   players.sort((first, second) => first.connectedAt - second.connectedAt);
@@ -167,8 +175,11 @@ function snapshotOf(state: DecodedRoomState): GameRoomSnapshot {
       roundCount: settings.roundCount ?? 0,
       roundTimerSeconds: settings.roundTimerSeconds ?? 0,
       guessVisibility: settings.guessVisibility ?? GuessVisibility.EndOfRound,
+      streamerMode: settings.streamerMode ?? false,
     },
     players,
+    viewerCount: state.viewerCount ?? 0,
+    lockedInCount: state.lockedInCount ?? 0,
   };
 }
 
@@ -200,6 +211,15 @@ export function listenToRoom(room: GameRoom, listener: GameRoomListener): void {
   });
   room.onMessage(GameServerMessage.GameFinished, (message: GameFinishedPayload) => {
     listener.gameFinished(message);
+  });
+  room.onMessage(GameServerMessage.PickSummary, (message: PickSummaryPayload) => {
+    listener.pickSummary(message);
+  });
+  room.onMessage(GameServerMessage.ViewerReveal, (message: ViewerRevealPayload) => {
+    listener.viewerReveal(message);
+  });
+  room.onMessage(GameServerMessage.ViewerFinished, (message: ViewerFinishedPayload) => {
+    listener.viewerFinished(message);
   });
   room.onStateChange((state: DecodedRoomState) => listener.snapshot(snapshotOf(state)));
   room.onLeave((code: number) => listener.left(code));
@@ -243,4 +263,26 @@ export function sendGuess(room: GameRoom, pick: GuessPick): void {
  */
 export function requestNextRound(room: GameRoom): void {
   room.send(GameClientMessage.Next);
+}
+
+/**
+ * The streamer-room host ends the running round without scoring it. The room ignores it
+ * from anyone else, and in a normal room.
+ *
+ * @param room - the joined room
+ */
+export function skipRound(room: GameRoom): void {
+  room.send(GameClientMessage.Skip);
+}
+
+/**
+ * The streamer-room host removes a viewer, who is barred from the room by address. The room
+ * ignores it from anyone else, for the host's own seat, and in a normal room.
+ *
+ * @param room - the joined room
+ * @param sessionId - the viewer to remove
+ */
+export function kickPlayer(room: GameRoom, sessionId: string): void {
+  const payload: KickPayload = { sessionId };
+  room.send(GameClientMessage.Kick, payload);
 }

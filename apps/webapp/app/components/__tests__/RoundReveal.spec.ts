@@ -92,4 +92,25 @@ describe('RoundReveal', () => {
   it('offers the host the results after the last round', () => {
     expect(mountReveal({ isHost: true, isLastRound: true }).text()).toContain('game.reveal.showResults');
   });
+
+  it('says when the round was skipped', () => {
+    expect(mountReveal().text()).not.toContain('game.reveal.skipped');
+    expect(mountReveal({ skipped: true }).text()).toContain('game.reveal.skipped');
+  });
+
+  it('shows what it is handed in place of the rows', () => {
+    const wrapper = mount(RoundReveal, {
+      props: {
+        answer: makePlaylistVideoJSON({ videoId: 'sky' }),
+        rows: ROWS,
+        isHost: false,
+        isLastRound: false,
+      },
+      slots: { results: 'The top ten' },
+      global: mountOptions(),
+    });
+
+    expect(wrapper.text()).toContain('The top ten');
+    expect(wrapper.text()).not.toContain('Grace');
+  });
 });

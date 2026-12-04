@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
+import { GameCloseCode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import { GUESS_ANSWER_TIMEOUT_MILLISECONDS, useGameStore } from '~/stores/game';
 import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
@@ -12,8 +12,14 @@ import {
   GameRefusalReason,
   GameServerMessage,
   GuessRejectionReason,
+  RoomEndReason,
 } from '~/types';
-import type { RoundRevealPayload } from '~/types';
+import type {
+  Leaderboard,
+  PickSummaryPayload,
+  RoundRevealPayload,
+  ViewerRevealPayload,
+} from '~/types';
 
 const fetchers = vi.hoisted(() => ({ reconnectGame: vi.fn() }));
 
@@ -24,6 +30,11 @@ vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
 }));
 
 const SERVER_URL = 'ws://game.test';
+
+/** Lets the store's reaction to a dropped connection run. */
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const SELF = 'session-self';
 const OTHER = 'session-other';
@@ -588,5 +599,215 @@ describe('game store', () => {
     });
 
     expect(useGameStore().settings?.guessVisibility).toBe(GuessVisibility.Live);
+  });
+  describe('streamer rooms', () => {
+    const HOST = 'session-host';
+
+    /** A streamer room this tab joined as a viewer: its state holds only its own entry. */
+    function viewerRoom(): FakeGameRoom {
+      const fake = fakeGameRoom('room-1', SELF);
+      useGameStore().adoptRoom(fake.room, 'Ada', SERVER_URL);
+      fake.changeState((state) => {
+        state.hostSessionId = HOST;
+        state.settings.streamerMode = true;
+        state.viewerCount = 2;
+        state.lockedInCount = 0;
+      });
+      return fake;
+    }
+
+    function summary(lockedInCount = 1): PickSummaryPayload {
+      return {
+        lockedInCount,
+        viewerCount: 2,
+        picks: [{ videoId: 'v-1', channelId: 'c-1', count: lockedInCount }],
+      };
+    }
+
+    function leaderboard(): Leaderboard {
+      return {
+        top: [{ sessionId: OTHER, nickname: 'Grace', score: 5000, rank: 1 }],
+        own: { sessionId: SELF, nickname: 'Ada', score: 0, rank: 2 },
+        total: 2,
+      };
+    }
+
+    function viewerReveal(skipped = false): ViewerRevealPayload {
+      return {
+        answer: makePlaylistVideoJSON({ videoId: 'answer', channelId: 'channel-1' }),
+        skipped,
+        leaderboard: leaderboard(),
+        own: null,
+        picks: summary(),
+      };
+    }
+
+    it('reads a normal room as one', () => {
+      adoptedRoom();
+      const store = useGameStore();
+
+      expect(store.isStreamerRoom).toBe(false);
+      expect(store.viewerCount).toBe(0);
+      expect(store.lockedInCount).toBe(0);
+    });
+
+    it('reads the setting, the viewer count and the locked-in count out of the state', () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+
+      fake.changeState((state) => {
+        state.lockedInCount = 1;
+      });
+
+      expect(store.isStreamerRoom).toBe(true);
+      expect(store.isHost).toBe(false);
+      expect(store.viewerCount).toBe(2);
+      expect(store.lockedInCount).toBe(1);
+      expect(store.players.map((player) => player.nickname)).toEqual(['Ada']);
+    });
+
+    it('knows the host seat is a spectator', () => {
+      const fake = fakeGameRoom('room-1', HOST);
+      useGameStore().adoptRoom(fake.room, 'Streamer');
+      fake.changeState((state) => {
+        state.hostSessionId = HOST;
+        state.players.set(HOST, { nickname: 'Streamer', score: 0, hasLockedIn: false, connectedAt: 1, spectator: true });
+        state.players.set(SELF, { nickname: 'Ada', score: 0, hasLockedIn: false, connectedAt: 2 });
+      });
+      const store = useGameStore();
+
+      expect(store.isStreamerRoom).toBe(true);
+      expect(store.isHost).toBe(true);
+      expect(store.players.map((player) => player.spectator)).toEqual([true, false]);
+    });
+
+    it('applies pick:summary, and forgets it when the next round starts', () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+      startRound(fake, 1);
+
+      fake.deliver(GameServerMessage.PickSummary, summary());
+      expect(store.pickSummary).toEqual(summary());
+
+      startRound(fake, 2);
+      expect(store.pickSummary).toBeNull();
+    });
+
+    it('applies viewer:reveal as the round\'s reveal', () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+      startRound(fake);
+      store.guess({ videoId: 'v-1', channelId: 'c-1' });
+      fake.deliver(GameServerMessage.PickSummary, summary());
+
+      fake.deliver(GameServerMessage.ViewerReveal, viewerReveal());
+
+      expect(store.phase).toBe(RoomPhase.Reveal);
+      expect(store.viewerReveal).toEqual(viewerReveal());
+      expect(store.reveal).toBeNull();
+      expect(store.pickSummary).toBeNull();
+      expect(store.roundEndsAt).toBe(0);
+      expect(store.awaitingLockIn).toBe(false);
+    });
+
+    it('keeps a skipped round\'s reveal marked as skipped', () => {
+      const fake = viewerRoom();
+      startRound(fake);
+
+      fake.deliver(GameServerMessage.ViewerReveal, viewerReveal(true));
+
+      expect(useGameStore().viewerReveal?.skipped).toBe(true);
+    });
+
+    it('applies viewer:finished as the final leaderboard', () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+      fake.deliver(GameServerMessage.ViewerReveal, viewerReveal());
+
+      fake.deliver(GameServerMessage.ViewerFinished, { leaderboard: leaderboard() });
+
+      expect(store.phase).toBe(RoomPhase.Finished);
+      expect(store.viewerStandings).toEqual(leaderboard());
+      expect(store.viewerReveal).toBeNull();
+    });
+
+    it('starts the next round without the last reveal', () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+      fake.deliver(GameServerMessage.ViewerReveal, viewerReveal());
+
+      startRound(fake, 2);
+
+      expect(store.viewerReveal).toBeNull();
+      expect(store.phase).toBe(RoomPhase.Round);
+    });
+
+    it('asks the room to skip the round', () => {
+      const fake = viewerRoom();
+
+      useGameStore().skipRound();
+
+      expect(fake.sent).toEqual([{ type: GameClientMessage.Skip, message: undefined }]);
+    });
+
+    it('asks the room to remove a viewer', () => {
+      const fake = viewerRoom();
+
+      useGameStore().kickPlayer(OTHER);
+
+      expect(fake.sent).toEqual([{ type: GameClientMessage.Kick, message: { sessionId: OTHER } }]);
+    });
+
+    it('sends neither verb without a room', () => {
+      const store = useGameStore();
+
+      expect(() => {
+        store.skipRound();
+        store.kickPlayer(OTHER);
+      }).not.toThrow();
+    });
+
+    it('does not try to get back in after being removed by the host, and says so', async () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+
+      fake.drop(GameCloseCode.Kicked);
+      await flushMicrotasks();
+
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+      expect(store.reconnecting).toBe(false);
+      expect(store.endedReason).toBe(RoomEndReason.Kicked);
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
+    it('does not try to get back in after the streamer closed the room, and says so', async () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+
+      fake.drop(GameCloseCode.ClosedByHost);
+      await flushMicrotasks();
+
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+      expect(store.reconnecting).toBe(false);
+      expect(store.endedReason).toBe(RoomEndReason.ClosedByHost);
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
+    it('forgets everything streamer-specific on leaving', async () => {
+      const fake = viewerRoom();
+      const store = useGameStore();
+      startRound(fake);
+      fake.deliver(GameServerMessage.PickSummary, summary());
+      fake.deliver(GameServerMessage.ViewerFinished, { leaderboard: leaderboard() });
+      fake.drop(GameCloseCode.Kicked);
+
+      await store.leave();
+
+      expect(store.pickSummary).toBeNull();
+      expect(store.viewerStandings).toBeNull();
+      expect(store.viewerReveal).toBeNull();
+      expect(store.endedReason).toBeNull();
+      expect(store.isStreamerRoom).toBe(false);
+    });
   });
 });

@@ -10,10 +10,14 @@ import type {
   GameRoom,
   GuessPick,
   GuessRejectionReason,
+  Leaderboard,
+  PickSummaryPayload,
+  RoomEndReason,
   RoomPlayer,
   RoomSettings,
   RoundRevealPayload,
   Standing,
+  ViewerRevealPayload,
 } from '~/types';
 import { GameRefusalReason } from '~/types';
 
@@ -93,6 +97,20 @@ export interface UseGame {
   readonly connectionLost: ComputedRef<boolean>;
   /** Whether the connection dropped and the tab is trying to get back into the room. */
   readonly reconnecting: ComputedRef<boolean>;
+  /** Whether the room is a streamer room. */
+  readonly isStreamerRoom: ComputedRef<boolean>;
+  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window. */
+  readonly viewerCount: ComputedRef<number>;
+  /** Streamer rooms: how many viewers have locked in this round. */
+  readonly lockedInCount: ComputedRef<number>;
+  /** Streamer rooms: the locked-in viewers' picks so far, once this viewer has locked in (live). */
+  readonly pickSummary: ComputedRef<PickSummaryPayload | null>;
+  /** Streamer rooms: the round's reveal as this client sees it, or `null`. */
+  readonly viewerReveal: ComputedRef<ViewerRevealPayload | null>;
+  /** Streamer rooms: the final top list as this client sees it, or `null`. */
+  readonly viewerStandings: ComputedRef<Leaderboard | null>;
+  /** Why the room ended this tab's place in it on purpose (kicked, closed), or `null`. */
+  readonly endedReason: ComputedRef<RoomEndReason | null>;
   /** The host begins the game. */
   readonly startGame: () => void;
   /**
@@ -109,6 +127,14 @@ export interface UseGame {
   readonly lockIn: (pick: GuessPick) => void;
   /** The host moves on from a reveal. */
   readonly nextRound: () => void;
+  /** The streamer-room host ends the running round without scoring it. */
+  readonly skipRound: () => void;
+  /**
+   * The streamer-room host removes a viewer, who is barred from the room.
+   *
+   * @param sessionId - the viewer to remove
+   */
+  readonly kickPlayer: (sessionId: string) => void;
   /** Leaves the room and forgets it. */
   readonly leaveRoom: () => Promise<void>;
 }
@@ -196,10 +222,19 @@ export function useGame(): UseGame {
     standings: computed(() => store.standings),
     connectionLost: computed(() => store.connectionLost),
     reconnecting: computed(() => store.reconnecting),
+    isStreamerRoom: computed(() => store.isStreamerRoom),
+    viewerCount: computed(() => store.viewerCount),
+    lockedInCount: computed(() => store.lockedInCount),
+    pickSummary: computed(() => store.pickSummary),
+    viewerReveal: computed(() => store.viewerReveal),
+    viewerStandings: computed(() => store.viewerStandings),
+    endedReason: computed(() => store.endedReason),
     startGame: () => store.start(),
     acknowledgeThumbnail: (roundIndex) => store.acknowledgeThumbnail(roundIndex),
     lockIn: (pick) => store.guess(pick),
     nextRound: () => store.next(),
+    skipRound: () => store.skipRound(),
+    kickPlayer: (sessionId) => store.kickPlayer(sessionId),
     leaveRoom: () => store.leave(),
   };
 }

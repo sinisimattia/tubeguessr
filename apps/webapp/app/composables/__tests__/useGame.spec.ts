@@ -273,6 +273,55 @@ describe('useGame', () => {
       ]);
     });
 
+    it('shows a streamer room\'s counts, summary, reveal and end, and how it ended', () => {
+      const fake = fakeGameRoom('room-1', 'session-self');
+      useGameStore().adoptRoom(fake.room, 'Ada');
+      const game = useGame();
+      const leaderboard = {
+        top: [{ sessionId: 'session-self', nickname: 'Ada', score: 10, rank: 1 }],
+        own: { sessionId: 'session-self', nickname: 'Ada', score: 10, rank: 1 },
+        total: 1,
+      };
+      const picks = { lockedInCount: 1, viewerCount: 3, picks: [] };
+
+      fake.changeState((state) => {
+        state.hostSessionId = 'session-host';
+        state.settings.streamerMode = true;
+        state.viewerCount = 3;
+        state.lockedInCount = 1;
+      });
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: 'u' });
+      fake.deliver(GameServerMessage.PickSummary, picks);
+
+      expect(game.isStreamerRoom.value).toBe(true);
+      expect(game.viewerCount.value).toBe(3);
+      expect(game.lockedInCount.value).toBe(1);
+      expect(game.pickSummary.value).toEqual(picks);
+
+      fake.deliver(GameServerMessage.ViewerReveal, {
+        answer: { videoId: 'a' }, skipped: true, leaderboard, own: null, picks,
+      });
+      expect(game.viewerReveal.value?.skipped).toBe(true);
+
+      fake.deliver(GameServerMessage.ViewerFinished, { leaderboard });
+      expect(game.viewerStandings.value).toEqual(leaderboard);
+      expect(game.endedReason.value).toBeNull();
+    });
+
+    it('sends the host\'s two streamer verbs through the held room', () => {
+      const fake = fakeGameRoom('room-1');
+      useGameStore().adoptRoom(fake.room, 'Ada');
+      const game = useGame();
+
+      game.skipRound();
+      game.kickPlayer('session-other');
+
+      expect(fake.sent).toEqual([
+        { type: GameClientMessage.Skip, message: undefined },
+        { type: GameClientMessage.Kick, message: { sessionId: 'session-other' } },
+      ]);
+    });
+
     it('leaves the room and forgets it', async () => {
       const fake = fakeGameRoom('room-1');
       useGameStore().adoptRoom(fake.room, 'Ada');

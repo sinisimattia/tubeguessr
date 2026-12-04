@@ -31,6 +31,8 @@ export enum GameServerErrorCode {
   Refused = 4422,
   /** This address has created as many rooms as the game server allows for now. */
   TooManyRooms = 4429,
+  /** The host removed someone from this address, and the room refuses it from then on. */
+  Barred = 4403,
   /** The game server could not reach the backend. */
   Unavailable = 4503,
   /** Anything the game server did not foresee. */
@@ -66,10 +68,25 @@ export enum GameRefusalReason {
   RoomFull = 'roomFull',
   /** This address has created too many rooms recently. */
   TooManyRooms = 'tooManyRooms',
+  /** The streamer removed someone from this address, so the room refuses it. */
+  Barred = 'barred',
   /** The game server, or the backend behind it, could not be reached. */
   Unavailable = 'unavailable',
   /** Anything else. */
   Unexpected = 'unexpected',
+}
+
+/**
+ * Why the game server ended this tab's place in a room on purpose, as a screen tells the
+ * person. Neither is followed by a reconnection attempt: there is no seat to come back to.
+ *
+ * Each member has one translated message, `game.ended.<member>`.
+ */
+export enum RoomEndReason {
+  /** The streamer removed this viewer (close code `GameCloseCode.Kicked`). */
+  Kicked = 'kicked',
+  /** The streamer left or did not come back, so the room closed (`GameCloseCode.ClosedByHost`). */
+  ClosedByHost = 'closedByHost',
 }
 
 /**

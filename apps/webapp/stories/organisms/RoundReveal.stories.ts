@@ -46,6 +46,7 @@ const meta = {
   argTypes: {
     isHost: { control: 'boolean' },
     isLastRound: { control: 'boolean' },
+    skipped: { control: 'boolean' },
   },
   args: { answer, rows, isHost: false, isLastRound: false },
 } satisfies Meta<typeof RoundReveal>;
@@ -60,3 +61,5 @@ export const Host: Story = { args: { isHost: true } };
 export const HostAfterLastRound: Story = { args: { isHost: true, isLastRound: true } };
 
 export const MadeForKids: Story = { args: { answer: { ...answer, madeForKids: true } } };
+
+export const Skipped: Story = { args: { skipped: true, rows: [] } };

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { GameMode, RoomPhase } from '@tubeguessr/core/games/enums';
+import { GameCloseCode, GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import { heads, mountOptions, route, stubAutoImports } from '~/components/__tests__/harness';
 import { usePlaylistImport } from '~/composables/usePlaylistImport';
@@ -340,6 +340,180 @@ describe('play/[roomId].vue', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('game.room.connectionLost');
+  });
+
+  describe('in a streamer room', () => {
+    const HOST = 'session-host';
+    const VIEWER = 'session-viewer';
+
+    /** The streamer's tab: a spectating host who sees every viewer. */
+    function hostRoom(): FakeGameRoom {
+      const fake = fakeGameRoom('room-1', HOST);
+      useGameStore().adoptRoom(fake.room, 'Streamer');
+      fake.changeState((state) => {
+        state.importId = importId;
+        state.hostSessionId = HOST;
+        state.settings.streamerMode = true;
+        state.players = new Map([
+          [HOST, { nickname: 'Streamer', score: 0, hasLockedIn: false, connectedAt: 1, spectator: true }],
+          [VIEWER, { nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2 }],
+          ['session-third', { nickname: 'Linus', score: 0, hasLockedIn: false, connectedAt: 3 }],
+        ]);
+        state.viewerCount = 2;
+      });
+      return fake;
+    }
+
+    /** A viewer's tab: its state holds only its own entry. */
+    function viewerRoom(): FakeGameRoom {
+      const fake = fakeGameRoom('room-1', VIEWER);
+      useGameStore().adoptRoom(fake.room, 'Grace', 'ws://game.test');
+      fake.changeState((state) => {
+        state.importId = importId;
+        state.hostSessionId = HOST;
+        state.settings.streamerMode = true;
+        state.settings.guessVisibility = GuessVisibility.Live;
+        state.players = new Map([
+          [VIEWER, { nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2 }],
+        ]);
+        state.viewerCount = 2;
+      });
+      return fake;
+    }
+
+    const leaderboard = {
+      top: [{ sessionId: 'session-third', nickname: 'Linus', score: 5000, rank: 1 }],
+      own: { sessionId: VIEWER, nickname: 'Grace', score: 0, rank: 2 },
+      total: 2,
+    };
+
+    it('shows the host the viewers, without the host, and removes one on confirmation', async () => {
+      const fake = hostRoom();
+      const wrapper = mount(RoomPage, { global: { ...mountOptions(), stubs: { teleport: true } } });
+      await flushPromises();
+
+      const rows = wrapper.findAll('[data-viewer-row]').map((row) => row.text());
+      expect(rows).toHaveLength(2);
+      expect(rows.join()).not.toContain('Streamer');
+      expect(wrapper.text()).toContain('game.lobby.viewers|{"count":2}');
+
+      await wrapper.findAll('[data-kick]')[0]?.trigger('click');
+      await wrapper.findAll('button')
+        .filter((button) => button.text() === 'game.viewers.kick')
+        .at(-1)
+        ?.trigger('click');
+
+      expect(fake.sent.at(-1))
+        .toEqual({ type: GameClientMessage.Kick, message: { sessionId: VIEWER } });
+    });
+
+    it('gives the host no guess input during a round, only the count and skip', async () => {
+      const fake = hostRoom();
+      const wrapper = await mountSettled();
+
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+      fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: Date.now() + 30_000 });
+      fake.changeState((state) => {
+        state.lockedInCount = 1;
+      });
+      await flushPromises();
+
+      expect(wrapper.find('canvas').exists()).toBe(true);
+      expect(wrapper.find('#video-search').exists()).toBe(false);
+      expect(wrapper.find('[data-player-row]').exists()).toBe(false);
+      expect(wrapper.text()).toContain('game.streamer.lockedIn|{"count":1,"total":2}');
+      expect(wrapper.findAll('[data-viewer-row]')).toHaveLength(2);
+
+      await wrapper.find('[data-skip-round]').trigger('click');
+      expect(fake.sent.at(-1)).toEqual({ type: GameClientMessage.Skip, message: undefined });
+    });
+
+    it('shows a viewer their own name and the viewer count in the lobby', async () => {
+      viewerRoom();
+      const wrapper = await mountSettled();
+
+      expect(wrapper.text()).toContain('Grace');
+      expect(wrapper.text()).toContain('game.lobby.viewers|{"count":2}');
+      expect(wrapper.find('[data-start-game]').exists()).toBe(false);
+      expect(wrapper.find('[data-viewer-row]').exists()).toBe(false);
+    });
+
+    it('lets a viewer guess, and shows the pick summary once it arrives', async () => {
+      const fake = viewerRoom();
+      const wrapper = await mountSettled();
+
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+      fake.deliver(GameServerMessage.RoundTimer, { roundEndsAt: Date.now() + 30_000 });
+      await flushPromises();
+      expect(wrapper.find('#video-search').exists()).toBe(true);
+      expect(wrapper.find('[data-skip-round]').exists()).toBe(false);
+      expect(wrapper.text()).toContain('game.streamer.lockedIn|{"count":0,"total":2}');
+
+      fake.deliver(GameServerMessage.PickSummary, {
+        lockedInCount: 2,
+        viewerCount: 2,
+        picks: [{ videoId: 'sky', channelId: 'c-1', count: 2 }],
+      });
+      await flushPromises();
+
+      expect(wrapper.find('[data-pick-share]').text()).toContain('Why is the sky blue?');
+    });
+
+    it('shows a viewer the top list and their own place at the reveal and at the end', async () => {
+      const fake = viewerRoom();
+      const wrapper = await mountSettled();
+
+      fake.deliver(GameServerMessage.RoundStart, { roundIndex: 1, thumbnailUrl: THUMBNAIL_URL });
+      fake.deliver(GameServerMessage.ViewerReveal, {
+        answer: makePlaylistVideoJSON({ videoId: 'sky', title: 'Why is the sky blue?', channelId: 'c-1' }),
+        skipped: true,
+        leaderboard,
+        own: {
+          score: {
+            basePoints: 0, speedBonus: 0, total: 0, channelCorrect: false, videoCorrect: false,
+          },
+          videoId: null,
+          channelId: null,
+        },
+        picks: { lockedInCount: 0, viewerCount: 2, picks: [] },
+      });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Why is the sky blue?');
+      expect(wrapper.text()).toContain('game.reveal.skipped');
+      expect(wrapper.find('[data-leaderboard-row]').text()).toContain('Linus');
+      expect(wrapper.find('[data-own-row]').text()).toContain('game.leaderboard.ownRank|{"rank":2,"total":2}');
+      expect(wrapper.find('[data-next-round]').exists()).toBe(false);
+
+      fake.deliver(GameServerMessage.ViewerFinished, { leaderboard });
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('game.standings.title');
+      expect(wrapper.find('[data-own-row]').exists()).toBe(true);
+    });
+
+    it('tells a removed viewer why, and does not try to get back in', async () => {
+      const fake = viewerRoom();
+      const wrapper = await mountSettled();
+
+      fake.drop(GameCloseCode.Kicked);
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('game.ended.kicked');
+      expect(wrapper.text()).not.toContain('game.room.reconnecting');
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+    });
+
+    it('tells a viewer when the streamer closed the room', async () => {
+      const fake = viewerRoom();
+      const wrapper = await mountSettled();
+
+      fake.drop(GameCloseCode.ClosedByHost);
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('game.ended.closedByHost');
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+    });
   });
 
   it('leaves the room when the page goes away', async () => {
