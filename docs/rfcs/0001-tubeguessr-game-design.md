@@ -168,10 +168,14 @@ All parameters are set by the game's creator. **Official modes are saved presets
 - **Normal rooms:** up to **~20 players**. All the rules above apply as written.
 - **Streamer mode** (a room setting, for creators hosting their audience):
   - The **host spectates and controls** the game (starts rounds, skips, kicks) and doesn't play.
-  - Room size goes well beyond 20. The exact cap is settled in the stack step, based on what the real-time setup can handle.
-  - The round timer waits **only a few seconds** for slow loaders, then starts anyway. A player whose thumbnail is late keeps the same deadline as everyone else.
-  - **Live guesses show as a summary**, for example the most-picked videos with percentages, instead of one entry per player.
-  - Reveal and scoreboard show the top players plus your own position, not the full list.
+  - Room size goes well beyond 20: **300 viewers** plus the host, in one room on one game-server process.
+  - The round timer waits **at most 5 seconds** for slow loaders, then starts anyway. A player whose thumbnail is late keeps the same deadline as everyone else.
+  - **Live guesses show as a summary**, for example the most-picked videos with percentages, instead of one entry per player. Only viewers who have locked in see it, and only when guess visibility is Live. **The host's screen never shows picks before the reveal**, because the audience is watching it.
+  - Reveal and scoreboard show the **top 10** plus your own position, not the full list. Ties share a rank.
+  - **Skip** ends the current round at once and goes to its reveal; nobody scores it, and it counts as one of the game's rounds.
+  - **Kick** removes a viewer at once and **bars their address from that room** for as long as it lasts. Others on the same network are barred with them.
+  - **If the host drops,** the game carries on to the next reveal and waits there. If the host is not back within the reconnection window, or leaves on purpose, the room closes. A viewer never becomes host.
+  - Skip and kick exist only in streamer rooms. The design and the remaining calls are in [the streamer mode design](../plans/2026-12-04-streamer-mode-design.md).
 
 ### 6. Ranked duels
 
