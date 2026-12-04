@@ -121,7 +121,7 @@ Private-game results **never** affect ELO, even when every player has an account
 | Right channel, wrong video | 1,000 |
 | Right video | 5,000 |
 
-**Open question for ranked** (see §6): with only three possible scores, duels often tie. A tiebreak is needed (e.g. a small speed bonus).
+**Speed bonus** (decided 2026-12-04): a correct answer (right video, or right channel in "guess the channel" mode) earns up to **+500** points. The bonus falls linearly from 500 when locking in at 0 s to 0 at the end of the round timer, so a perfect round is worth up to 5,500. It's **always on in ranked**, where it breaks ties, and a game setting in casual games *(builder's call: default on)*. It rewards fast recognition, not viewing, so it's within §3.
 
 ### 5.3 What search searches
 
@@ -148,6 +148,7 @@ All parameters are set by the game's creator. **Official modes are saved presets
   - *End of round:* everyone's guesses are revealed together.
   - *Live:* before you lock in you only see **who** has locked in (✓). Once you lock in, you see everyone else's picks in real time.
 - **First-lock-in countdown** (optional): when the first player locks in, everyone else drops to **15 seconds** (adjustable), or keeps their own time if they already have less.
+- **Speed bonus:** on / off (default on), see §5.2.
 
 ### 5.6 Fairness rules (multiplayer)
 
@@ -172,7 +173,7 @@ All parameters are set by the game's creator. **Official modes are saved presets
 - **Damage:** each round, the gap between the two scores is dealt as damage to the lower scorer.
 - **Multiplier:** damage multiplier grows each round (e.g. ×1, ×1, ×1.5, ×2, ×2.5…), so matches end in about **5–8 rounds**. Exact progression to be tuned.
 - **Win:** first player to 0 HP loses (knockout, not a fixed best-of-N).
-- **Tiebreak — OPEN:** with scores of 0 / 1,000 / 5,000, two good players tie most rounds and the duel never ends. Needs a decision (see the handover questions).
+- **Tiebreak:** the speed bonus (§5.2) is always on in ranked, so two correct guesses still deal damage to the slower player. If both score exactly the same, no damage is dealt that round.
 - **Fixed ranked preset**, so ratings are comparable: regular mode, 30 s timer *(builder's call; was 60 s with video)*, live guesses, first-lock-in countdown on.
 - **Content:** **one big official pool** that mixes all of YouTube, and **one single ELO ladder**. Category playlists (gaming, music, science…) are official but **casual only**.
 - **ELO:** Glicko-2 rating (§10). A few placement matches set a player's starting rating. Leaving mid-match counts as a loss.
