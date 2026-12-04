@@ -1,5 +1,6 @@
 import {
   GameClientMessage,
+  GameCloseCode,
   GameMode,
   GameServerMessage,
   GuessRejectionReason,
@@ -35,11 +36,26 @@ describe('games enums', () => {
       'guess:rejected',
       'round:reveal',
       'game:finished',
+      'pick:summary',
+      'viewer:reveal',
+      'viewer:finished',
     ]);
   });
 
   it('GameClientMessage values', () => {
-    expect(Object.values(GameClientMessage)).toEqual(['start', 'thumbnail:loaded', 'guess', 'next']);
+    expect(Object.values(GameClientMessage)).toEqual([
+      'start',
+      'thumbnail:loaded',
+      'guess',
+      'next',
+      'skip',
+      'kick',
+    ]);
+  });
+
+  it('GameCloseCode values', () => {
+    expect(GameCloseCode.Kicked).toBe(4601);
+    expect(GameCloseCode.ClosedByHost).toBe(4602);
   });
 
   it('GuessRejectionReason values', () => {

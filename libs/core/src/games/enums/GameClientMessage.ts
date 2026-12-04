@@ -16,4 +16,8 @@ export enum GameClientMessage {
   Guess = 'guess',
   /** The host asks to move on from a reveal: the next round, or the final standings. */
   Next = 'next',
+  /** The streamer-room host ends the running round without scoring it. */
+  Skip = 'skip',
+  /** The streamer-room host removes a viewer: `{ sessionId: string }` (a `KickPayload`). */
+  Kick = 'kick',
 }

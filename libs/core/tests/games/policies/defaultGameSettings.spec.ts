@@ -11,6 +11,7 @@ describe('defaultGameSettings', () => {
       firstLockInCountdownEnabled: false,
       firstLockInCountdownSeconds: 15,
       speedBonusEnabled: true,
+      streamerMode: false,
     });
   });
 

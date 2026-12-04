@@ -4,3 +4,4 @@ export * from './RoomPhase';
 export * from './GameClientMessage';
 export * from './GameServerMessage';
 export * from './GuessRejectionReason';
+export * from './GameCloseCode';

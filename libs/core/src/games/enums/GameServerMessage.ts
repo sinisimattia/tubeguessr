@@ -17,4 +17,10 @@ export enum GameServerMessage {
   RoundReveal = 'round:reveal',
   /** The last round is over: the final standings. */
   GameFinished = 'game:finished',
+  /** Streamer rooms, live visibility: how many locked in and the top picks, to locked-in viewers only. */
+  PickSummary = 'pick:summary',
+  /** Streamer rooms: the round is over, as one viewer (or the host) sees it. */
+  ViewerReveal = 'viewer:reveal',
+  /** Streamer rooms: the last round is over, with the top list as one viewer sees it. */
+  ViewerFinished = 'viewer:finished',
 }

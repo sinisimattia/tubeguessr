@@ -25,4 +25,9 @@ export interface GameSettings {
   firstLockInCountdownSeconds: number;
   /** Whether correct answers earn a speed bonus. */
   speedBonusEnabled: boolean;
+  /**
+   * Whether the room is a streamer room: the host presents and watches, up to 300 viewers
+   * play, and every viewer is shown only their own result and a top list.
+   */
+  streamerMode: boolean;
 }

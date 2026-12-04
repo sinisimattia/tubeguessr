@@ -16,5 +16,6 @@ export function defaultGameSettings(): GameSettings {
     firstLockInCountdownEnabled: false,
     firstLockInCountdownSeconds: 15,
     speedBonusEnabled: true,
+    streamerMode: false,
   };
 }
