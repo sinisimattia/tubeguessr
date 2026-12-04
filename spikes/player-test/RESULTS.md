@@ -44,3 +44,11 @@ The built-in pane is Chromium inside Electron, not desktop Chrome. Before re-des
 - **Compliance:** cropping is implicitly prohibited (Developer Policies III.I.4 links, III.F.2.c attribution, III.I.6 blocking; Required Minimum Functionality: no changes to the player not described in the docs). A covering overlay is explicitly prohibited (RMF: no overlays "in front of any part" of the player). → Not usable for tubeguessr.
 - **Vimeo** has an official `background=1` mode with no UI, but only for videos owned by the (reportedly paid) account, not arbitrary public videos.
 - **Video.js (videojs-youtube plugin):** wraps the same official IFrame Player API (`new YT.Player`, `controls:0`, plus `showinfo`/`modestbranding`, which YouTube ignores), so the overlay is identical. It also puts Video.js's own UI and a transparent `.vjs-iframe-blocker` div over the iframe, which the "no overlays" rule forbids. Last release v3.0.1, April 2023; effectively unmaintained. Video.js core can't play YouTube without the plugin.
+
+## Random-frame investigation (2026-12-04) → parked
+
+- **YouTube auto-frames** (`maxres1/2/3.jpg`, also `hq`/`sd`/`1-3`) exist in 1280×720 for the tested videos. Matching them against Blender's original Tears of Steel (`R6MlUcmOul8`, 734 s) placed frame 2 at 394.8 s (53.8%) and frame 3 at 556.4 s (75.8%), both near-exact pixel matches. Frame 1 (an early bridge scene) wasn't located before Blender's server rate-limited the download (HTTP 429), and the test was stopped as moot.
+  - So the frames are **not random**: they sit at fixed points.
+  - They're also **undocumented**. The developer policies say "You must not use undocumented APIs without express permission".
+- **Headless-browser screenshots / stream extraction / re-hosting frames:** forbidden by the YouTube ToS (no automated access, robots or scrapers) and the API policies (III.E.1 no storing copies of content, III.E.6 no scraping). Not attempted.
+- **Decision (user, 2026-12-04):** rounds use the **official thumbnail only**; guess the video and channel; **timestamp guessing is dropped**. Random frames are a future phase, needing creator-uploaded videos or YouTube documenting frame access.
