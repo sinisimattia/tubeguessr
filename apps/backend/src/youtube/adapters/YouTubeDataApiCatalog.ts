@@ -1,5 +1,6 @@
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PlaylistNotFoundOrPrivateError } from '@tubeguessr/core/playlists/errors';
 import type { IYouTubeCatalog } from '../IYouTubeCatalog';
 import type { YouTubeCatalogVideo } from '../types/YouTubeCatalogVideo.types';
 
@@ -35,7 +36,9 @@ interface VideosResponse {
  * {@link MAX_PLAYLIST_VIDEOS}, then hydrates the IDs through `videos.list`
  * (`part=snippet,status`, 50 per call). Only documented `snippet.thumbnails`
  * are used (ADR-0014). Uses the global `fetch`; any transport failure or
- * non-2xx answer becomes `BadGatewayException({ messageKey: 'errors.youtube.unavailable' })`.
+ * non-2xx answer becomes `BadGatewayException({ messageKey: 'errors.youtube.unavailable' })`,
+ * except that `playlistItems.list` answering `404` (or `403` `playlistItemsNotAccessible`)
+ * is `PlaylistNotFoundOrPrivateError`: the playlist is missing or private, which is not an outage.
  */
 @Injectable()
 export class YouTubeDataApiCatalog implements IYouTubeCatalog {
@@ -59,12 +62,16 @@ export class YouTubeDataApiCatalog implements IYouTubeCatalog {
     const ids: string[] = [];
     let pageToken: string | undefined;
     do {
-      const page = await this.get<PlaylistItemsResponse>('playlistItems', {
-        part: 'contentDetails',
-        maxResults: String(PAGE_SIZE),
-        playlistId,
-        ...(pageToken ? { pageToken } : {}),
-      });
+      const page = await this.get<PlaylistItemsResponse>(
+        'playlistItems',
+        {
+          part: 'contentDetails',
+          maxResults: String(PAGE_SIZE),
+          playlistId,
+          ...(pageToken ? { pageToken } : {}),
+        },
+        () => new PlaylistNotFoundOrPrivateError(playlistId),
+      );
       for (const item of page.items ?? []) {
         const id = item.contentDetails?.videoId;
         if (id) ids.push(id);
@@ -107,7 +114,11 @@ export class YouTubeDataApiCatalog implements IYouTubeCatalog {
     return videos;
   }
 
-  private async get<T>(resource: string, params: Record<string, string>): Promise<T> {
+  private async get<T>(
+    resource: string,
+    params: Record<string, string>,
+    inaccessible?: () => Error,
+  ): Promise<T> {
     const url = new URL(`${API_BASE}/${resource}`);
     for (const [name, value] of Object.entries({ ...params, key: this.apiKey })) {
       url.searchParams.set(name, value);
@@ -118,11 +129,26 @@ export class YouTubeDataApiCatalog implements IYouTubeCatalog {
     } catch {
       throw unavailable();
     }
-    if (!response.ok) throw unavailable();
+    if (!response.ok) {
+      if (inaccessible && (await isPlaylistInaccessible(response))) throw inaccessible();
+      throw unavailable();
+    }
     return (await response.json()) as T;
   }
 }
 
 function unavailable(): BadGatewayException {
   return new BadGatewayException({ messageKey: 'errors.youtube.unavailable' });
+}
+
+/** Whether a failed `playlistItems.list` says the playlist is missing or private, not that YouTube is down. */
+async function isPlaylistInaccessible(response: Response): Promise<boolean> {
+  if (response.status === 404) return true;
+  if (response.status !== 403) return false;
+  try {
+    const body = (await response.json()) as { error?: { errors?: { reason?: string }[] } };
+    return body.error?.errors?.some((e) => e.reason === 'playlistItemsNotAccessible') === true;
+  } catch {
+    return false;
+  }
 }

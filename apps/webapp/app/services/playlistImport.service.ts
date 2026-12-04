@@ -4,6 +4,7 @@ import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
+  PlaylistNotFoundOrPrivateError,
 } from '@tubeguessr/core/playlists/errors';
 import type { ImportPlaylistInput, PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { ApiError, getPlaylistImport, postPlaylistImport } from '~/fetchers';
@@ -20,7 +21,7 @@ import type { ApiClient } from '~/types';
  * errors itself, with a translated message and no `code`, so the shared domain-error table
  * the other services switch on never sees them. The statuses are the controller's own and
  * each is unambiguous on its route: `400` is a link that is no playlist, `422` a playlist
- * with nothing playable, `404` an import that is missing or has expired.
+ * with nothing playable (or, with `code` `PLAYLIST_NOT_FOUND_OR_PRIVATE`, one YouTube cannot show), `404` an import that is missing or has expired.
  *
  * Everything else is returned untouched (`429` throttled, `502` YouTube unreachable, a
  * transport fault): this layer does not know what those mean for a screen, and a
@@ -42,6 +43,11 @@ export class PlaylistImportHttpService implements IPlaylistImportService {
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
         throw new InvalidPlaylistLinkError(input.playlistLink);
+      }
+      if (error instanceof ApiError && error.status === 422
+        && error.body.code === 'PLAYLIST_NOT_FOUND_OR_PRIVATE') {
+        // Both 422s share a status; this one has a `code` because the remedy differs.
+        throw new PlaylistNotFoundOrPrivateError(input.playlistLink);
       }
       if (error instanceof ApiError && error.status === 422) {
         // The backend does not say which playlist; the person's own text is the

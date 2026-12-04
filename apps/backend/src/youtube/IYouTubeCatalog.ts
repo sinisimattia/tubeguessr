@@ -18,6 +18,7 @@ export interface IYouTubeCatalog {
    *
    * @param playlistId - a YouTube playlist ID (already parsed from a link)
    * @returns every video found, in playlist order, capped by the adapter
+   * @throws PlaylistNotFoundOrPrivateError when the playlist does not exist or is private
    * @throws BadGatewayException `errors.youtube.unavailable` when YouTube cannot be reached or refuses
    */
   listPlaylistVideos(playlistId: string): Promise<YouTubeCatalogVideo[]>;

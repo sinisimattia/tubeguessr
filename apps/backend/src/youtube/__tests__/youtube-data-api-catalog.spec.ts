@@ -1,5 +1,6 @@
 import { BadGatewayException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { PlaylistNotFoundOrPrivateError } from '@tubeguessr/core/playlists/errors';
 import { YouTubeDataApiCatalog } from '../adapters/YouTubeDataApiCatalog';
 
 const config = { getOrThrow: jest.fn(() => 'test-key') } as unknown as ConfigService;
@@ -148,6 +149,40 @@ describe('YouTubeDataApiCatalog', () => {
       .map((c) => new URL(String(c[0])))
       .filter((u) => u.pathname.endsWith('/videos'));
     expect(idCalls).toHaveLength(10);
+  });
+
+  it('maps a 404 playlistNotFound on playlistItems to PlaylistNotFoundOrPrivateError', async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: 404, errors: [{ reason: 'playlistNotFound' }] } }, false, 404),
+    );
+    await expect(new YouTubeDataApiCatalog(config).listPlaylistVideos('WL')).rejects.toBeInstanceOf(
+      PlaylistNotFoundOrPrivateError,
+    );
+  });
+
+  it('maps a 403 playlistItemsNotAccessible to PlaylistNotFoundOrPrivateError', async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: 403, errors: [{ reason: 'playlistItemsNotAccessible' }] } }, false, 403),
+    );
+    await expect(new YouTubeDataApiCatalog(config).listPlaylistVideos('PLx')).rejects.toBeInstanceOf(
+      PlaylistNotFoundOrPrivateError,
+    );
+  });
+
+  it('keeps a 403 quotaExceeded as a 502 outage', async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: 403, errors: [{ reason: 'quotaExceeded' }] } }, false, 403),
+    );
+    await expect(new YouTubeDataApiCatalog(config).listPlaylistVideos('PLx')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+  });
+
+  it('keeps a 5xx on playlistItems as a 502 outage', async () => {
+    fetchMock.mockResolvedValue(json({}, false, 503));
+    await expect(new YouTubeDataApiCatalog(config).listPlaylistVideos('PLx')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
   });
 
   it('maps a non-2xx response to BadGatewayException errors.youtube.unavailable', async () => {

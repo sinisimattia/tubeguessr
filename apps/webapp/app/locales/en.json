@@ -22,6 +22,7 @@
     "playlistErrors": {
       "invalidLink": "That is not a YouTube playlist link. Paste the address of a playlist, or its ID.",
       "noPlayableVideos": "That playlist has no videos we can use. Private, deleted and non-embeddable videos are left out.",
+      "playlistNotAccessible": "We could not open that playlist. If it is private, make it public or unlisted in YouTube and try again.",
       "unavailable": "We could not reach YouTube. Try again in a moment.",
       "rateLimited": "You have imported a lot of playlists. Wait a while and try again.",
       "unexpected": "Something went wrong importing that playlist. Try again.",

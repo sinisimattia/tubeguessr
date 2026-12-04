@@ -92,6 +92,23 @@ describe('usePlaylistImport', () => {
     expect(failure.value).toBe(PlaylistImportFailure.NoPlayableVideos);
   });
 
+  it('reports a private or nonexistent playlist, told apart from an empty one by its code', async () => {
+    useAuthStore().adoptTransport(
+      async <T>(_request: ApiRequest): Promise<T> => Promise.reject(
+        new ApiError(422, {
+          error: 'Unprocessable Entity',
+          message: 'errors.test',
+          code: 'PLAYLIST_NOT_FOUND_OR_PRIVATE',
+        }),
+      ),
+    );
+    const { importPlaylist, failure } = usePlaylistImport();
+
+    await importPlaylist('PLprivateplaylist');
+
+    expect(failure.value).toBe(PlaylistImportFailure.PlaylistNotAccessible);
+  });
+
   it.each([
     [429, PlaylistImportFailure.RateLimited],
     [502, PlaylistImportFailure.Unavailable],

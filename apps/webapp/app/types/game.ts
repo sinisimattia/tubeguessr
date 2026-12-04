@@ -78,6 +78,8 @@ export enum PlaylistImportFailure {
   InvalidLink = 'invalidLink',
   /** Every item of the playlist is private, deleted, not embeddable or the playlist is empty. */
   NoPlayableVideos = 'noPlayableVideos',
+  /** The playlist does not exist or is private: it must be made public or unlisted. */
+  PlaylistNotAccessible = 'playlistNotAccessible',
   /** YouTube could not be reached. */
   Unavailable = 'unavailable',
   /** This client has imported too many playlists for now. */

@@ -4,6 +4,7 @@ import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
+  PlaylistNotFoundOrPrivateError,
 } from '@tubeguessr/core/playlists/errors';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { ApiError } from '~/fetchers';
@@ -52,6 +53,9 @@ function failureOf(error: unknown): PlaylistImportFailure {
   if (error instanceof InvalidPlaylistLinkError) return PlaylistImportFailure.InvalidLink;
   if (error instanceof PlaylistHasNoPlayableVideosError) {
     return PlaylistImportFailure.NoPlayableVideos;
+  }
+  if (error instanceof PlaylistNotFoundOrPrivateError) {
+    return PlaylistImportFailure.PlaylistNotAccessible;
   }
   if (error instanceof PlaylistImportNotFoundError) return PlaylistImportFailure.NotFound;
   if (error instanceof ApiError && error.status === 429) return PlaylistImportFailure.RateLimited;

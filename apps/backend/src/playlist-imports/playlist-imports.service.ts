@@ -102,6 +102,7 @@ implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
    * @returns the stored import
    * @throws InvalidPlaylistLinkError when the link is not a YouTube playlist
    * @throws PlaylistHasNoPlayableVideosError when nothing playable remains
+   * @throws PlaylistNotFoundOrPrivateError when YouTube has no readable playlist under that id (from the catalog)
    * @throws BadGatewayException when YouTube cannot be reached (from the catalog)
    */
   public async importPlaylist(input: ImportPlaylistInput): Promise<PlaylistImport> {

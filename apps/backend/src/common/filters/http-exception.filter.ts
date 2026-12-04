@@ -30,6 +30,7 @@ import {
   OrganizationNameRequiredError,
   OrganizationNotFoundError,
 } from '@tubeguessr/core/organizations/errors';
+import { PlaylistNotFoundOrPrivateError } from '@tubeguessr/core/playlists/errors';
 import {
   MfaLabelRequiredError,
   MfaMethodAlreadyConfirmedError,
@@ -312,6 +313,10 @@ const DOMAIN_ERRORS: {
   // caller is signed in and the difference reveals nothing they could not learn
   // from their own sheet: this code was theirs and is spent.
   { type: RecoveryCodeAlreadyConsumedError, status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'errors.http.unprocessable', code: 'RECOVERY_CODE_ALREADY_CONSUMED' },
+  // 422 with its own code, and not the 502 a YouTube outage gets: the request is
+  // well-formed and YouTube is up, it is the playlist that cannot be read. The webapp
+  // switches on this code to tell the host to make the playlist public or unlisted.
+  { type: PlaylistNotFoundOrPrivateError, status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'errors.playlist_imports.not_found_or_private', code: 'PLAYLIST_NOT_FOUND_OR_PRIVATE' },
   // 429, with a message that names no bucket, no count and no subject: which
   // budget refused, or whether the account exists, is exactly what a guesser
   // would be asking.

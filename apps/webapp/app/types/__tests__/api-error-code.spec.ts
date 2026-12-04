@@ -71,6 +71,7 @@ describe('the wire vocabulary this webapp expects', () => {
       'MFA_VERIFICATION_FAILED',
       'ORGANIZATION_NAME_REQUIRED',
       'ORGANIZATION_NOT_FOUND',
+      'PLAYLIST_NOT_FOUND_OR_PRIVATE',
       'RECOVERY_CODE_ALREADY_CONSUMED',
       'SERIALIZATION_CONFLICT',
       'SESSION_NOT_FOUND',

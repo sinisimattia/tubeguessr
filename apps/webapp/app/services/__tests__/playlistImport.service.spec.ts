@@ -3,6 +3,7 @@ import {
   InvalidPlaylistLinkError,
   PlaylistHasNoPlayableVideosError,
   PlaylistImportNotFoundError,
+  PlaylistNotFoundOrPrivateError,
 } from '@tubeguessr/core/playlists/errors';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
@@ -40,6 +41,18 @@ describe('PlaylistImportHttpService', () => {
 
     await expect(service.importPlaylist({ playlistLink: 'PLemptyplaylist1' }))
       .rejects.toThrow(PlaylistHasNoPlayableVideosError);
+  });
+
+  it('maps a 422 coded PLAYLIST_NOT_FOUND_OR_PRIVATE to PlaylistNotFoundOrPrivateError', async () => {
+    const client = (async () => Promise.reject(new ApiError(422, {
+      error: 'Unprocessable Entity',
+      message: 'errors.test',
+      code: 'PLAYLIST_NOT_FOUND_OR_PRIVATE',
+    }))) as unknown as ApiClient;
+    const service = new PlaylistImportHttpService(client);
+
+    await expect(service.importPlaylist({ playlistLink: 'PLprivateplaylist' }))
+      .rejects.toThrow(PlaylistNotFoundOrPrivateError);
   });
 
   it('maps a 404 on read to PlaylistImportNotFoundError, naming the id', async () => {
