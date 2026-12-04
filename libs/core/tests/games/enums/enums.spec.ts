@@ -1,5 +1,8 @@
 import {
+  GameClientMessage,
   GameMode,
+  GameServerMessage,
+  GuessRejectionReason,
   GuessVisibility,
   RoomPhase,
 } from '@tubeguessr/core/games/enums';
@@ -20,5 +23,30 @@ describe('games enums', () => {
     expect(RoomPhase.Round).toBe('round');
     expect(RoomPhase.Reveal).toBe('reveal');
     expect(RoomPhase.Finished).toBe('finished');
+  });
+
+  // The room protocol's strings are what both ends of a game put on the wire, so they are
+  // pinned as literals: a rename here is a protocol change, not a refactor.
+  it('GameServerMessage values', () => {
+    expect(Object.values(GameServerMessage)).toEqual([
+      'round:start',
+      'round:timer',
+      'guess:locked',
+      'guess:rejected',
+      'round:reveal',
+      'game:finished',
+    ]);
+  });
+
+  it('GameClientMessage values', () => {
+    expect(Object.values(GameClientMessage)).toEqual(['start', 'thumbnail:loaded', 'guess', 'next']);
+  });
+
+  it('GuessRejectionReason values', () => {
+    expect(Object.values(GuessRejectionReason)).toEqual([
+      'invalid_guess',
+      'unknown_video',
+      'unknown_channel',
+    ]);
   });
 });

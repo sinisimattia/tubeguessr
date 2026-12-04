@@ -1,11 +1,11 @@
 import type { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
-import type { RevealRow, RoomPlayer, RoundRevealMessage } from '~/types';
+import type { RevealRow, RoomPlayer, RoundRevealPayload } from '~/types';
 import { labelPick } from './labelPick';
 
 /** What a round's reveal list is built from. */
 interface RevealRowsSource {
   /** The reveal the room sent. */
-  reveal: RoundRevealMessage;
+  reveal: RoundRevealPayload;
   /** The players still in the room. */
   players: readonly RoomPlayer[];
   /** The viewer's session, or `null`. */

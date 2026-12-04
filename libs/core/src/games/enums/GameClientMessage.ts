@@ -1,5 +1,10 @@
-/** The messages a client may send to a room. */
-export enum GameRoomMessage {
+/**
+ * The messages a client may send to a room.
+ *
+ * The values are part of the room protocol both ends of a game speak, and this enum is the
+ * one place they are written down.
+ */
+export enum GameClientMessage {
   /** The host asks to leave the lobby and begin the first round. */
   Start = 'start',
   /**

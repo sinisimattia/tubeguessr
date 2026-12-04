@@ -1,3 +1,4 @@
+import { GameServerMessage, GuessRejectionReason } from '@tubeguessr/core/games/enums';
 import { ColyseusTestServer, boot } from '@colyseus/testing';
 import type { Room } from '@colyseus/core';
 import { GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
@@ -8,8 +9,6 @@ import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import type { Room as ClientRoom } from 'colyseus.js';
 import { createGameServerConfiguration } from '../../app.config';
 import { InMemoryPlaylistImportSource } from '../../playlists/testing/InMemoryPlaylistImportSource';
-import { GuessRejectionReason } from '../../rounds/GuessRejectionReason';
-import { RoundServerMessage } from '../../rounds/RoundServerMessage';
 import type { GameRoomState } from '../state/GameRoomState';
 
 const IMPORT_ID = 'import-rounds' as PlaylistImportId;
@@ -50,7 +49,7 @@ interface ReceivedMessage {
 /** Records every round message a client receives, so tests can wait for one. */
 function recordMessages(client: ClientRoom): ReceivedMessage[] {
   const received: ReceivedMessage[] = [];
-  for (const type of Object.values(RoundServerMessage)) {
+  for (const type of Object.values(GameServerMessage)) {
     client.onMessage(type, (payload: unknown) => received.push({ type, payload }));
   }
   return received;
@@ -68,7 +67,7 @@ async function waitFor(condition: () => boolean, what: string): Promise<void> {
 
 async function waitForMessage(
   received: ReceivedMessage[],
-  type: RoundServerMessage,
+  type: GameServerMessage,
   count = 1,
 ): Promise<unknown[]> {
   const ofType = () => received.filter((message) => message.type === type);
@@ -116,11 +115,11 @@ describe('GameRoom rounds', () => {
   ): Promise<void> {
     players[0].client.send('start');
     for (const player of players) {
-      await waitForMessage(player.received, RoundServerMessage.RoundStart);
+      await waitForMessage(player.received, GameServerMessage.RoundStart);
       player.client.send('thumbnail:loaded', { roundIndex: 1 });
     }
     for (const player of players) {
-      await waitForMessage(player.received, RoundServerMessage.RoundTimer);
+      await waitForMessage(player.received, GameServerMessage.RoundTimer);
     }
     expect(room.state.phase).toBe(RoomPhase.Round);
   }
@@ -131,20 +130,20 @@ describe('GameRoom rounds', () => {
     const guest = await join(room, 'Guest');
 
     host.client.send('start');
-    const [roundStart] = await waitForMessage(guest.received, RoundServerMessage.RoundStart);
+    const [roundStart] = await waitForMessage(guest.received, GameServerMessage.RoundStart);
     expect(roundStart).toEqual({ roundIndex: 1, thumbnailUrl: ANSWER.thumbnailUrl });
     expect(room.state.phase).toBe(RoomPhase.Round);
     expect(room.state.roundEndsAt).toBe(0);
 
     host.client.send('thumbnail:loaded', { roundIndex: 1 });
     guest.client.send('thumbnail:loaded', { roundIndex: 1 });
-    const [timer] = await waitForMessage(guest.received, RoundServerMessage.RoundTimer);
+    const [timer] = await waitForMessage(guest.received, GameServerMessage.RoundTimer);
     expect((timer as { roundEndsAt: number }).roundEndsAt).toBe(room.state.roundEndsAt);
     expect(room.state.roundEndsAt).toBeGreaterThan(Date.now());
 
     host.client.send('guess', { videoId: ANSWER.videoId, channelId: 'ignored' });
     guest.client.send('guess', { videoId: DECOY.videoId, channelId: ANSWER.channelId });
-    const [reveal] = await waitForMessage(guest.received, RoundServerMessage.RoundReveal);
+    const [reveal] = await waitForMessage(guest.received, GameServerMessage.RoundReveal);
 
     const { answer, scores, picks } = reveal as {
       answer: unknown;
@@ -174,7 +173,7 @@ describe('GameRoom rounds', () => {
     host.client.send('guess', 'answer-video-id');
     host.client.send('guess', { videoId: { toString: 'answer-video-id' } });
     host.client.send('guess', { videoId: 'not-in-the-playlist' });
-    const rejections = await waitForMessage(host.received, RoundServerMessage.GuessRejected, 4);
+    const rejections = await waitForMessage(host.received, GameServerMessage.GuessRejected, 4);
 
     expect(rejections).toEqual([
       { reason: GuessRejectionReason.InvalidGuess },
@@ -183,7 +182,7 @@ describe('GameRoom rounds', () => {
       { reason: GuessRejectionReason.UnknownVideo },
     ]);
     const guestRejections = guest.received.filter(
-      (message) => message.type === RoundServerMessage.GuessRejected,
+      (message) => message.type === GameServerMessage.GuessRejected,
     );
     expect(guestRejections).toEqual([]);
     expect(room.state.players.get(host.client.sessionId)?.hasLockedIn).toBe(false);
@@ -199,24 +198,24 @@ describe('GameRoom rounds', () => {
     await startAndLoad(room, [host, guest]);
     host.client.send('guess', { videoId: DECOY.videoId });
     guest.client.send('guess', { videoId: ANSWER.videoId });
-    await waitForMessage(host.received, RoundServerMessage.RoundReveal);
+    await waitForMessage(host.received, GameServerMessage.RoundReveal);
 
     guest.client.send('next');
     await room.waitForNextMessage();
     expect(room.state.phase).toBe(RoomPhase.Reveal);
 
     host.client.send('next');
-    const roundStarts = await waitForMessage(guest.received, RoundServerMessage.RoundStart, 2);
+    const roundStarts = await waitForMessage(guest.received, GameServerMessage.RoundStart, 2);
     expect(roundStarts[1]).toEqual({ roundIndex: 2, thumbnailUrl: SECOND.thumbnailUrl });
     host.client.send('thumbnail:loaded', { roundIndex: 2 });
     guest.client.send('thumbnail:loaded', { roundIndex: 2 });
-    await waitForMessage(guest.received, RoundServerMessage.RoundTimer, 2);
+    await waitForMessage(guest.received, GameServerMessage.RoundTimer, 2);
     host.client.send('guess', { videoId: DECOY.videoId });
     guest.client.send('guess', { videoId: SECOND.videoId });
-    await waitForMessage(host.received, RoundServerMessage.RoundReveal, 2);
+    await waitForMessage(host.received, GameServerMessage.RoundReveal, 2);
 
     host.client.send('next');
-    const [finished] = await waitForMessage(guest.received, RoundServerMessage.GameFinished);
+    const [finished] = await waitForMessage(guest.received, GameServerMessage.GameFinished);
 
     expect(finished).toEqual({
       standings: [
@@ -237,7 +236,7 @@ describe('GameRoom rounds', () => {
     await waitFor(() => room.state.players.get(host.client.sessionId)?.hasLockedIn === true, 'lock-in');
     await guest.client.leave();
 
-    const [reveal] = await waitForMessage(host.received, RoundServerMessage.RoundReveal);
+    const [reveal] = await waitForMessage(host.received, GameServerMessage.RoundReveal);
     expect(Object.keys((reveal as { scores: object }).scores)).toEqual([host.client.sessionId]);
   });
 
@@ -250,10 +249,10 @@ describe('GameRoom rounds', () => {
     await host.client.leave();
     await waitFor(() => room.state.hostSessionId === guest.client.sessionId, 'host migration');
     guest.client.send('guess', { videoId: ANSWER.videoId });
-    await waitForMessage(guest.received, RoundServerMessage.RoundReveal);
+    await waitForMessage(guest.received, GameServerMessage.RoundReveal);
 
     guest.client.send('next');
-    const roundStarts = await waitForMessage(guest.received, RoundServerMessage.RoundStart, 2);
+    const roundStarts = await waitForMessage(guest.received, GameServerMessage.RoundStart, 2);
     expect((roundStarts[1] as { roundIndex: number }).roundIndex).toBe(2);
   });
 
@@ -284,20 +283,20 @@ describe('GameRoom rounds', () => {
     await startAndLoad(room, [host, guesser, observer]);
     host.client.send('guess', { videoId: ANSWER.videoId });
     guesser.client.send('guess', { videoId: ANSWER.videoId });
-    await waitForMessage(observer.received, RoundServerMessage.GuessLocked, 2);
-    await waitForMessage(guesser.received, RoundServerMessage.GuessLocked, 2);
+    await waitForMessage(observer.received, GameServerMessage.GuessLocked, 2);
+    await waitForMessage(guesser.received, GameServerMessage.GuessLocked, 2);
     await room.waitForNextPatch();
     await new Promise((resolve) => setTimeout(resolve, 100));
     capturing = false;
     const observedMessages = [...observer.received];
 
     observer.client.send('guess', { videoId: DECOY.videoId });
-    const [reveal] = await waitForMessage(observer.received, RoundServerMessage.RoundReveal);
+    const [reveal] = await waitForMessage(observer.received, GameServerMessage.RoundReveal);
 
     // The round really did carry the secret, and other players really did pick it.
     expect((reveal as { answer: unknown }).answer).toEqual(ANSWER);
     expect(guesser.received).toContainEqual({
-      type: RoundServerMessage.GuessLocked,
+      type: GameServerMessage.GuessLocked,
       payload: {
         sessionId: host.client.sessionId,
         videoId: ANSWER.videoId,
@@ -308,10 +307,10 @@ describe('GameRoom rounds', () => {
     const everything = Buffer.concat(frames);
     expect(everything.includes(ANSWER.thumbnailUrl)).toBe(true);
     expect(observedMessages.map((message) => message.type)).toEqual([
-      RoundServerMessage.RoundStart,
-      RoundServerMessage.RoundTimer,
-      RoundServerMessage.GuessLocked,
-      RoundServerMessage.GuessLocked,
+      GameServerMessage.RoundStart,
+      GameServerMessage.RoundTimer,
+      GameServerMessage.GuessLocked,
+      GameServerMessage.GuessLocked,
     ]);
     expect(stateSnapshots.some((snapshot) => snapshot.includes('"phase":"round"'))).toBe(true);
 
@@ -354,7 +353,7 @@ describe('GameRoom rounds', () => {
     const room = await createRoom();
     const host = await join(room, 'Host');
     host.client.send('start');
-    await waitForMessage(host.received, RoundServerMessage.RoundStart);
+    await waitForMessage(host.received, GameServerMessage.RoundStart);
     // The thumbnail wait is pending on the room's own clock, not on a raw setTimeout.
     expect(activeTimers(room)).toBeGreaterThan(0);
 
@@ -382,7 +381,7 @@ describe('GameRoom rounds', () => {
     await startAndLoad(room, [host, guest]);
     const fullDeadline = room.state.roundEndsAt;
     host.client.send('guess', { videoId: ANSWER.videoId });
-    await waitForMessage(guest.received, RoundServerMessage.RoundTimer, 2);
+    await waitForMessage(guest.received, GameServerMessage.RoundTimer, 2);
     expect(room.state.roundEndsAt).toBeLessThan(fullDeadline);
     expect(activeTimers(room)).toBeGreaterThan(0);
 

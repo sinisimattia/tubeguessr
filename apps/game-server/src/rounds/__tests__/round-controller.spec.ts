@@ -1,3 +1,4 @@
+import { GameServerMessage, GuessRejectionReason } from '@tubeguessr/core/games/enums';
 import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { defaultGameSettings, scoreRound } from '@tubeguessr/core/games/policies';
 import type { GameSettings, RoundScore } from '@tubeguessr/core/games/types';
@@ -5,9 +6,7 @@ import { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import { GameRoomState } from '../../rooms/state/GameRoomState';
 import { PlayerState } from '../../rooms/state/PlayerState';
-import { GuessRejectionReason } from '../GuessRejectionReason';
 import { RoundController } from '../RoundController';
-import { RoundServerMessage } from '../RoundServerMessage';
 import { ManualRoundClock } from '../testing/ManualRoundClock';
 import { RecordingRoundMessenger } from '../testing/RecordingRoundMessenger';
 
@@ -98,7 +97,7 @@ function revealPayload(harness: Harness): {
   picks: Record<string, string | null>;
   channelPicks: Record<string, string | null>;
 } {
-  const reveals = harness.messenger.ofType(RoundServerMessage.RoundReveal);
+  const reveals = harness.messenger.ofType(GameServerMessage.RoundReveal);
   expect(reveals).toHaveLength(1);
   return reveals[0] as ReturnType<typeof revealPayload>;
 }
@@ -116,7 +115,7 @@ describe('RoundController', () => {
       expect(harness.messenger.messages).toEqual([
         {
           recipient: null,
-          type: RoundServerMessage.RoundStart,
+          type: GameServerMessage.RoundStart,
           payload: { roundIndex: 1, thumbnailUrl: VIDEOS[0].thumbnailUrl },
         },
       ]);
@@ -130,11 +129,11 @@ describe('RoundController', () => {
       harness.clock.advance(2_000);
 
       ack(harness, 'alice');
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
 
       ack(harness, 'bob');
       const roundEndsAt = harness.clock.now() + ROUND_TIMER_MS;
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([{ roundEndsAt }]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([{ roundEndsAt }]);
       expect(harness.state.roundEndsAt).toBe(roundEndsAt);
     });
 
@@ -145,10 +144,10 @@ describe('RoundController', () => {
       ack(harness, 'alice');
 
       harness.clock.advance(14_999);
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
 
       harness.clock.advance(1);
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([
         { roundEndsAt: startedAt + 15_000 + ROUND_TIMER_MS },
       ]);
     });
@@ -161,7 +160,7 @@ describe('RoundController', () => {
 
       ack(harness, 'bob');
 
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toHaveLength(1);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toHaveLength(1);
     });
 
     it('ignores a late ack for the previous round during the next round\'s wait', () => {
@@ -179,9 +178,9 @@ describe('RoundController', () => {
       harness.controller.handleThumbnailLoaded('bob', { roundIndex: 1 });
       ack(harness, 'alice');
 
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
       ack(harness, 'bob');
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toHaveLength(1);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toHaveLength(1);
     });
 
     it.each([
@@ -196,7 +195,7 @@ describe('RoundController', () => {
 
       expect(() => harness.controller.handleThumbnailLoaded('alice', payload)).not.toThrow();
 
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
     });
 
     it('ignores acks from someone who is not a player', () => {
@@ -206,7 +205,7 @@ describe('RoundController', () => {
       ack(harness, 'alice');
       ack(harness, 'stranger');
 
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
     });
   });
 
@@ -276,7 +275,7 @@ describe('RoundController', () => {
 
       expect(harness.messenger.messages.at(-1)).toEqual({
         recipient: 'alice',
-        type: RoundServerMessage.GuessRejected,
+        type: GameServerMessage.GuessRejected,
         payload: { reason: GuessRejectionReason.UnknownVideo },
       });
       expect(harness.state.players.get('alice')?.hasLockedIn).toBe(false);
@@ -307,7 +306,7 @@ describe('RoundController', () => {
 
       expect(harness.messenger.messages.at(-1)).toEqual({
         recipient: 'alice',
-        type: RoundServerMessage.GuessRejected,
+        type: GameServerMessage.GuessRejected,
         payload: { reason: GuessRejectionReason.UnknownChannel },
       });
       expect(harness.state.players.get('alice')?.hasLockedIn).toBe(false);
@@ -342,7 +341,7 @@ describe('RoundController', () => {
 
       expect(harness.messenger.messages.at(-1)).toEqual({
         recipient: 'alice',
-        type: RoundServerMessage.GuessRejected,
+        type: GameServerMessage.GuessRejected,
         payload: { reason: GuessRejectionReason.InvalidGuess },
       });
       expect(harness.state.players.get('alice')?.hasLockedIn).toBe(false);
@@ -356,7 +355,7 @@ describe('RoundController', () => {
 
       expect(harness.messenger.messages.at(-1)).toEqual({
         recipient: 'alice',
-        type: RoundServerMessage.GuessRejected,
+        type: GameServerMessage.GuessRejected,
         payload: { reason: GuessRejectionReason.InvalidGuess },
       });
     });
@@ -386,7 +385,7 @@ describe('RoundController', () => {
 
       const shortened = timerStartedAt + 5_000 + 15_000;
       expect(harness.state.roundEndsAt).toBe(shortened);
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer).at(-1)).toEqual({
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer).at(-1)).toEqual({
         roundEndsAt: shortened,
       });
 
@@ -412,7 +411,7 @@ describe('RoundController', () => {
       harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
 
       expect(harness.state.roundEndsAt).toBe(timerStartedAt + ROUND_TIMER_MS);
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toEqual([]);
       harness.clock.advance(10_000);
       expect(harness.state.phase).toBe(RoomPhase.Reveal);
     });
@@ -428,7 +427,7 @@ describe('RoundController', () => {
       harness.controller.handleGuess('alice', { videoId: 'video-1', channelId: '' });
 
       expect(harness.messenger.messages.map((message) => message.type)).toEqual([
-        RoundServerMessage.RoundReveal,
+        GameServerMessage.RoundReveal,
       ]);
     });
 
@@ -507,7 +506,7 @@ describe('RoundController', () => {
       expect(harness.state.phase).toBe(RoomPhase.Round);
       expect(harness.state.roundIndex).toBe(2);
       expect(harness.state.players.get('alice')?.hasLockedIn).toBe(false);
-      expect(harness.messenger.ofType(RoundServerMessage.RoundStart).at(-1)).toEqual({
+      expect(harness.messenger.ofType(GameServerMessage.RoundStart).at(-1)).toEqual({
         roundIndex: 2,
         thumbnailUrl: VIDEOS[1].thumbnailUrl,
       });
@@ -530,11 +529,11 @@ describe('RoundController', () => {
       harness.controller.handleGuess('alice', { videoId: 'video-2', channelId: '' });
 
       const alicePick = { sessionId: 'alice', videoId: 'video-2', channelId: 'channel-1' };
-      expect(harness.messenger.receivedBy('alice', RoundServerMessage.GuessLocked)).toEqual([alicePick]);
-      expect(harness.messenger.receivedBy('bob', RoundServerMessage.GuessLocked)).toEqual([
+      expect(harness.messenger.receivedBy('alice', GameServerMessage.GuessLocked)).toEqual([alicePick]);
+      expect(harness.messenger.receivedBy('bob', GameServerMessage.GuessLocked)).toEqual([
         { sessionId: 'alice' },
       ]);
-      expect(harness.messenger.receivedBy('carol', RoundServerMessage.GuessLocked)).toEqual([
+      expect(harness.messenger.receivedBy('carol', GameServerMessage.GuessLocked)).toEqual([
         { sessionId: 'alice' },
       ]);
       harness.messenger.clear();
@@ -542,11 +541,11 @@ describe('RoundController', () => {
       harness.controller.handleGuess('bob', { videoId: 'video-3', channelId: '' });
 
       const bobPick = { sessionId: 'bob', videoId: 'video-3', channelId: 'channel-2' };
-      expect(harness.messenger.receivedBy('alice', RoundServerMessage.GuessLocked)).toEqual([bobPick]);
-      expect(harness.messenger.receivedBy('bob', RoundServerMessage.GuessLocked)).toEqual(
+      expect(harness.messenger.receivedBy('alice', GameServerMessage.GuessLocked)).toEqual([bobPick]);
+      expect(harness.messenger.receivedBy('bob', GameServerMessage.GuessLocked)).toEqual(
         expect.arrayContaining([bobPick, alicePick]),
       );
-      expect(harness.messenger.receivedBy('carol', RoundServerMessage.GuessLocked)).toEqual([
+      expect(harness.messenger.receivedBy('carol', GameServerMessage.GuessLocked)).toEqual([
         { sessionId: 'bob' },
       ]);
     });
@@ -557,7 +556,7 @@ describe('RoundController', () => {
 
       harness.controller.handleGuess('alice', { videoId: 'video-2', channelId: '' });
 
-      expect(harness.messenger.ofType(RoundServerMessage.GuessLocked)).toEqual([]);
+      expect(harness.messenger.ofType(GameServerMessage.GuessLocked)).toEqual([]);
     });
   });
 
@@ -590,7 +589,7 @@ describe('RoundController', () => {
       harness.controller.handleNext();
 
       expect(harness.state.phase).toBe(RoomPhase.Finished);
-      expect(harness.messenger.ofType(RoundServerMessage.GameFinished)).toEqual([
+      expect(harness.messenger.ofType(GameServerMessage.GameFinished)).toEqual([
         {
           standings: [
             { sessionId: 'bob', nickname: 'bob', score: 10_000 },
@@ -601,7 +600,7 @@ describe('RoundController', () => {
       ]);
 
       harness.controller.handleNext();
-      expect(harness.messenger.ofType(RoundServerMessage.GameFinished)).toHaveLength(1);
+      expect(harness.messenger.ofType(GameServerMessage.GameFinished)).toHaveLength(1);
     });
   });
 
@@ -649,7 +648,7 @@ describe('RoundController', () => {
       harness.state.players.delete('bob');
       harness.controller.handlePlayerLeft('bob');
 
-      expect(harness.messenger.ofType(RoundServerMessage.RoundTimer)).toHaveLength(1);
+      expect(harness.messenger.ofType(GameServerMessage.RoundTimer)).toHaveLength(1);
     });
 
     it('drops the guess of a player who leaves after locking in', () => {
@@ -701,12 +700,12 @@ describe('RoundController', () => {
       expect(harness.messenger.messages).toEqual([
         {
           recipient: 'dave',
-          type: RoundServerMessage.RoundStart,
+          type: GameServerMessage.RoundStart,
           payload: { roundIndex: 1, thumbnailUrl: VIDEOS[0].thumbnailUrl },
         },
         {
           recipient: 'dave',
-          type: RoundServerMessage.RoundTimer,
+          type: GameServerMessage.RoundTimer,
           payload: { roundEndsAt: timerStartedAt + ROUND_TIMER_MS },
         },
       ]);

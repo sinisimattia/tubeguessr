@@ -1,3 +1,5 @@
+import { GameServerMessage, GuessRejectionReason } from '@tubeguessr/core/games/enums';
+import type { GameFinishedPayload, GuessLockedPayload, GuessRejectedPayload, RoundRevealPayload, RoundStartPayload, RoundTimerPayload } from '@tubeguessr/core/games/types';
 import { GameMode, GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import {
   applyFirstLockInCountdown,
@@ -7,18 +9,10 @@ import {
 import type { GameSettings, RoundGuess, RoundScore } from '@tubeguessr/core/games/types';
 import type { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
 import type { GameRoomState } from '../rooms/state/GameRoomState';
-import { GuessRejectionReason } from './GuessRejectionReason';
 import type { IRoundClock } from './IRoundClock';
 import type { IRoundMessenger } from './IRoundMessenger';
 import type { IRoundTimer } from './IRoundTimer';
-import { RoundServerMessage } from './RoundServerMessage';
-import type { GameFinishedPayload } from './types/GameFinishedPayload';
-import type { GuessLockedPayload } from './types/GuessLockedPayload';
-import type { GuessRejectedPayload } from './types/GuessRejectedPayload';
 import type { RoundControllerOptions } from './types/RoundControllerOptions';
-import type { RoundRevealPayload } from './types/RoundRevealPayload';
-import type { RoundStartPayload } from './types/RoundStartPayload';
-import type { RoundTimerPayload } from './types/RoundTimerPayload';
 
 /** The longest the round timer waits for every thumbnail to load (RFC-0001 §5.6). */
 const THUMBNAIL_LOAD_CAP_MS = 15_000;
@@ -145,7 +139,7 @@ export class RoundController {
     const resolved = this.resolveGuess(raw);
     if (typeof resolved === 'string') {
       const payload: GuessRejectedPayload = { reason: resolved };
-      this.messenger.send(sessionId, RoundServerMessage.GuessRejected, payload);
+      this.messenger.send(sessionId, GameServerMessage.GuessRejected, payload);
       return;
     }
     const now = this.clock.now();
@@ -193,10 +187,10 @@ export class RoundController {
     if (this.stopped || this.state.phase !== RoomPhase.Round || this.currentVideo === null) {
       return;
     }
-    this.messenger.send(sessionId, RoundServerMessage.RoundStart, this.roundStartPayload());
+    this.messenger.send(sessionId, GameServerMessage.RoundStart, this.roundStartPayload());
     if (this.timerStartedAt !== null) {
       const payload: RoundTimerPayload = { roundEndsAt: this.roundEndsAt };
-      this.messenger.send(sessionId, RoundServerMessage.RoundTimer, payload);
+      this.messenger.send(sessionId, GameServerMessage.RoundTimer, payload);
     }
   }
 
@@ -231,7 +225,7 @@ export class RoundController {
     for (const player of this.state.players.values()) {
       player.hasLockedIn = false;
     }
-    this.messenger.broadcast(RoundServerMessage.RoundStart, this.roundStartPayload());
+    this.messenger.broadcast(GameServerMessage.RoundStart, this.roundStartPayload());
     this.thumbnailWait = this.clock.setTimeout(() => this.startTimer(), THUMBNAIL_LOAD_CAP_MS);
   }
 
@@ -272,7 +266,7 @@ export class RoundController {
     this.roundTimer?.clear();
     this.roundTimer = this.clock.setTimeout(() => this.endRound(), remainingMs);
     const payload: RoundTimerPayload = { roundEndsAt: this.roundEndsAt };
-    this.messenger.broadcast(RoundServerMessage.RoundTimer, payload);
+    this.messenger.broadcast(GameServerMessage.RoundTimer, payload);
   }
 
   private applyCountdown(now: number): void {
@@ -340,7 +334,7 @@ export class RoundController {
     const withoutPick: GuessLockedPayload = { sessionId };
     for (const recipient of this.state.players.keys()) {
       const payload = this.guessesBySessionId.has(recipient) ? withPick : withoutPick;
-      this.messenger.send(recipient, RoundServerMessage.GuessLocked, payload);
+      this.messenger.send(recipient, GameServerMessage.GuessLocked, payload);
     }
     for (const [earlierSessionId, earlierGuess] of this.guessesBySessionId) {
       if (earlierSessionId === sessionId) {
@@ -351,7 +345,7 @@ export class RoundController {
         videoId: earlierGuess.videoId,
         channelId: earlierGuess.channelId,
       };
-      this.messenger.send(sessionId, RoundServerMessage.GuessLocked, earlier);
+      this.messenger.send(sessionId, GameServerMessage.GuessLocked, earlier);
     }
   }
 
@@ -393,7 +387,7 @@ export class RoundController {
     this.state.phase = RoomPhase.Reveal;
     this.state.roundEndsAt = 0;
     const payload: RoundRevealPayload = { answer: video.toJSON(), scores, picks, channelPicks };
-    this.messenger.broadcast(RoundServerMessage.RoundReveal, payload);
+    this.messenger.broadcast(GameServerMessage.RoundReveal, payload);
   }
 
   private finish(): void {
@@ -408,7 +402,7 @@ export class RoundController {
         score: player.score,
       }));
     const payload: GameFinishedPayload = { standings };
-    this.messenger.broadcast(RoundServerMessage.GameFinished, payload);
+    this.messenger.broadcast(GameServerMessage.GameFinished, payload);
   }
 
   /** The full round timer: the speed bonus's scale, never shortened by the countdown. */

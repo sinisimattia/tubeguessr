@@ -1,5 +1,5 @@
+import type { GameServerMessage } from '@tubeguessr/core/games/enums';
 import type { IRoundMessenger } from '../IRoundMessenger';
-import type { RoundServerMessage } from '../RoundServerMessage';
 import type { RecordedRoundMessage } from './RecordedRoundMessage';
 
 /**
@@ -12,12 +12,12 @@ export class RecordingRoundMessenger implements IRoundMessenger {
   public readonly messages: RecordedRoundMessage[] = [];
 
   /** {@inheritDoc IRoundMessenger.broadcast} */
-  public broadcast(type: RoundServerMessage, payload: object): void {
+  public broadcast(type: GameServerMessage, payload: object): void {
     this.messages.push({ recipient: null, type, payload });
   }
 
   /** {@inheritDoc IRoundMessenger.send} */
-  public send(sessionId: string, type: RoundServerMessage, payload: object): void {
+  public send(sessionId: string, type: GameServerMessage, payload: object): void {
     this.messages.push({ recipient: sessionId, type, payload });
   }
 
@@ -28,7 +28,7 @@ export class RecordingRoundMessenger implements IRoundMessenger {
    * @param type - the message type
    * @returns the payloads, in order
    */
-  public receivedBy(sessionId: string, type: RoundServerMessage): object[] {
+  public receivedBy(sessionId: string, type: GameServerMessage): object[] {
     return this.messages
       .filter((message) => message.type === type)
       .filter((message) => message.recipient === null || message.recipient === sessionId)
@@ -41,7 +41,7 @@ export class RecordingRoundMessenger implements IRoundMessenger {
    * @param type - the message type
    * @returns the payloads, in order
    */
-  public ofType(type: RoundServerMessage): object[] {
+  public ofType(type: GameServerMessage): object[] {
     return this.messages
       .filter((message) => message.type === type)
       .map((message) => message.payload);

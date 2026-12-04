@@ -1,4 +1,4 @@
-import type { RoundServerMessage } from './RoundServerMessage';
+import type { GameServerMessage } from '@tubeguessr/core/games/enums';
 
 /** How a round reaches the players: the room's own broadcast and per-client send. */
 export interface IRoundMessenger {
@@ -8,7 +8,7 @@ export interface IRoundMessenger {
    * @param type - the message type
    * @param payload - what it carries
    */
-  broadcast(type: RoundServerMessage, payload: object): void;
+  broadcast(type: GameServerMessage, payload: object): void;
 
   /**
    * Sends a message to one player; does nothing if they are no longer connected.
@@ -17,5 +17,5 @@ export interface IRoundMessenger {
    * @param type - the message type
    * @param payload - what it carries
    */
-  send(sessionId: string, type: RoundServerMessage, payload: object): void;
+  send(sessionId: string, type: GameServerMessage, payload: object): void;
 }

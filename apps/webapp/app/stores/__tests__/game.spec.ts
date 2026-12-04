@@ -6,7 +6,7 @@ import { GUESS_ANSWER_TIMEOUT_MILLISECONDS, useGameStore } from '~/stores/game';
 import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { FakeGameRoom } from '~/test/fakeGameRoom';
 import { GameClientMessage, GameServerMessage, GuessRejectionReason } from '~/types';
-import type { RoundRevealMessage } from '~/types';
+import type { RoundRevealPayload } from '~/types';
 
 const SELF = 'session-self';
 const OTHER = 'session-other';
@@ -35,7 +35,7 @@ function otherPlayer() {
   return useGameStore().players.find((player) => player.sessionId === OTHER);
 }
 
-function revealMessage(): RoundRevealMessage {
+function revealMessage(): RoundRevealPayload {
   const score = {
     basePoints: 5000, speedBonus: 250, total: 5250, channelCorrect: true, videoCorrect: true,
   };

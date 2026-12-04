@@ -1,3 +1,4 @@
+import { GameClientMessage } from '@tubeguessr/core/games/enums';
 import { Client, Room } from '@colyseus/core';
 import { RoomPhase } from '@tubeguessr/core/games/enums';
 import { validateGameSettings } from '@tubeguessr/core/games/policies';
@@ -8,7 +9,6 @@ import type { IRoundClock } from '../rounds/IRoundClock';
 import type { IRoundMessenger } from '../rounds/IRoundMessenger';
 import { RoundController } from '../rounds/RoundController';
 import { assertGameSettingsShape } from './assertGameSettingsShape';
-import { GameRoomMessage } from './GameRoomMessage';
 import { GameRoomState } from './state/GameRoomState';
 import { PlayerState } from './state/PlayerState';
 import { toRoomRefusal } from './toRoomRefusal';
@@ -78,14 +78,14 @@ export class GameRoom extends Room<GameRoomState> {
       throw toRoomRefusal(error);
     }
     await this.setPrivate(true);
-    this.onMessage(GameRoomMessage.Start, (client) => this.handleStart(client));
-    this.onMessage(GameRoomMessage.ThumbnailLoaded, (client, message: unknown) => {
+    this.onMessage(GameClientMessage.Start, (client) => this.handleStart(client));
+    this.onMessage(GameClientMessage.ThumbnailLoaded, (client, message: unknown) => {
       this.roundController.handleThumbnailLoaded(client.sessionId, message);
     });
-    this.onMessage(GameRoomMessage.Guess, (client, message: unknown) => {
+    this.onMessage(GameClientMessage.Guess, (client, message: unknown) => {
       this.roundController.handleGuess(client.sessionId, message);
     });
-    this.onMessage(GameRoomMessage.Next, (client) => this.handleNext(client));
+    this.onMessage(GameClientMessage.Next, (client) => this.handleNext(client));
   }
 
   /**

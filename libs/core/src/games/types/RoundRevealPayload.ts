@@ -1,5 +1,5 @@
-import type { RoundScore } from '@tubeguessr/core/games/types';
-import type { PlaylistVideoJSON } from '@tubeguessr/core/playlists/types';
+import type { RoundScore } from './RoundScore';
+import type { PlaylistVideoJSON } from '../../playlists/types';
 
 /** `round:reveal`: the round is over. Every map is keyed by session, one entry per player present. */
 export interface RoundRevealPayload {

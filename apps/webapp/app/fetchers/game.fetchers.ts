@@ -4,18 +4,18 @@ import type { GameSettings } from '@tubeguessr/core/games/types';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import { toGameRefusalReason } from '~/utils/gameRefusalReason';
 import type {
-  GameFinishedMessage,
+  GameFinishedPayload,
   GameRoom,
   GameRoomListener,
   GameRoomSnapshot,
-  GuessLockedMessage,
+  GuessLockedPayload,
   GuessPick,
-  GuessRejectedMessage,
+  GuessRejectedPayload,
   RoomPlayer,
   RoomSettings,
-  RoundRevealMessage,
-  RoundStartMessage,
-  RoundTimerMessage,
+  RoundRevealPayload,
+  RoundStartPayload,
+  RoundTimerPayload,
 } from '~/types';
 import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
 import { GameServerRefusal } from './GameServerRefusal';
@@ -162,22 +162,22 @@ function snapshotOf(state: DecodedRoomState): GameRoomSnapshot {
  * @param listener - what to tell
  */
 export function listenToRoom(room: GameRoom, listener: GameRoomListener): void {
-  room.onMessage(GameServerMessage.RoundStart, (message: RoundStartMessage) => {
+  room.onMessage(GameServerMessage.RoundStart, (message: RoundStartPayload) => {
     listener.roundStart(message);
   });
-  room.onMessage(GameServerMessage.RoundTimer, (message: RoundTimerMessage) => {
+  room.onMessage(GameServerMessage.RoundTimer, (message: RoundTimerPayload) => {
     listener.roundTimer(message);
   });
-  room.onMessage(GameServerMessage.GuessLocked, (message: GuessLockedMessage) => {
+  room.onMessage(GameServerMessage.GuessLocked, (message: GuessLockedPayload) => {
     listener.guessLocked(message);
   });
-  room.onMessage(GameServerMessage.GuessRejected, (message: GuessRejectedMessage) => {
+  room.onMessage(GameServerMessage.GuessRejected, (message: GuessRejectedPayload) => {
     listener.guessRejected(message);
   });
-  room.onMessage(GameServerMessage.RoundReveal, (message: RoundRevealMessage) => {
+  room.onMessage(GameServerMessage.RoundReveal, (message: RoundRevealPayload) => {
     listener.roundReveal(message);
   });
-  room.onMessage(GameServerMessage.GameFinished, (message: GameFinishedMessage) => {
+  room.onMessage(GameServerMessage.GameFinished, (message: GameFinishedPayload) => {
     listener.gameFinished(message);
   });
   room.onStateChange((state: DecodedRoomState) => listener.snapshot(snapshotOf(state)));

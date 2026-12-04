@@ -12,7 +12,7 @@ import type {
   GuessRejectionReason,
   RoomPlayer,
   RoomSettings,
-  RoundRevealMessage,
+  RoundRevealPayload,
   Standing,
 } from '~/types';
 import { GameRefusalReason } from '~/types';
@@ -78,7 +78,7 @@ export interface UseGame {
   /** Why the last guess was refused, or `null`. */
   readonly guessRejection: ComputedRef<GuessRejectionReason | null>;
   /** The round's answer and scores while it is revealed, or `null`. */
-  readonly reveal: ComputedRef<RoundRevealMessage | null>;
+  readonly reveal: ComputedRef<RoundRevealPayload | null>;
   /** The final standings once the game is over, or `null`. */
   readonly standings: ComputedRef<Standing[] | null>;
   /** Whether the connection closed without this tab leaving. */

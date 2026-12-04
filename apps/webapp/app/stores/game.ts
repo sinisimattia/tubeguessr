@@ -17,7 +17,7 @@ import type {
   GuessRejectionReason,
   RoomPlayer,
   RoomSettings,
-  RoundRevealMessage,
+  RoundRevealPayload,
   Standing,
 } from '~/types';
 
@@ -79,7 +79,7 @@ export const useGameStore = defineStore('game', () => {
   const lockedPicks = shallowRef<Record<string, GuessPick | null>>({});
 
   /** The last round's answer and scores, while it is being revealed. */
-  const reveal = shallowRef<RoundRevealMessage | null>(null);
+  const reveal = shallowRef<RoundRevealPayload | null>(null);
 
   /** The final standings `game:finished` sent, or `null`. */
   const finalStandings = shallowRef<Standing[] | null>(null);
