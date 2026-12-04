@@ -1,7 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, LessThanOrEqual, Repository } from 'typeorm';
 import { PlaylistImport, PlaylistVideo } from '@tubeguessr/core/playlists/entities';
 import {
   PlaylistHasNoPlayableVideosError,
@@ -17,6 +17,9 @@ import { PlaylistVideoRecord } from './playlist-video-record.entity';
 /** How long an import stays readable: 30 days, in milliseconds. */
 export const PLAYLIST_IMPORT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** How often the background purge runs: once a day. */
+export const PLAYLIST_IMPORT_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -25,9 +28,25 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * Implements core's `IPlaylistImportService` and is held to its shared and
  * server-only conformance suites. It throws core's domain errors; the
  * controller maps them to HTTP.
+ *
+ * ## Expired imports are deleted, not just hidden
+ *
+ * {@link PlaylistImportsService.purgeExpired} exists to satisfy YouTube's rule
+ * that API data must not be stored for more than 30 days (ADR-0014, RFC-0001).
+ * Reading an expired import as not found is not enough: the titles, channel
+ * names and thumbnail URLs would stay in Postgres. The purge runs at the start
+ * of every `importPlaylist` (the write-path sweep this backend uses elsewhere,
+ * e.g. `MfaChallengeService`) and on a daily timer, so a deployment that
+ * stops importing still deletes. No scheduling dependency: a plain `setInterval`,
+ * unreferenced so it never keeps the process alive.
  */
 @Injectable()
-export class PlaylistImportsService implements IPlaylistImportService {
+export class PlaylistImportsService
+implements IPlaylistImportService, OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(PlaylistImportsService.name);
+
+  private purgeTimer: NodeJS.Timeout | undefined;
+
   public constructor(
     @InjectRepository(PlaylistImportRecord)
     private readonly imports: Repository<PlaylistImportRecord>,
@@ -36,6 +55,43 @@ export class PlaylistImportsService implements IPlaylistImportService {
     private readonly dataSource: DataSource,
     @Inject(YOUTUBE_CATALOG) private readonly catalog: IYouTubeCatalog,
   ) {}
+
+  /** Starts the daily purge. */
+  public onModuleInit(): void {
+    this.purgeTimer = setInterval(() => {
+      this.purgeExpired().catch((error: unknown) => {
+        this.logger.error('Purging expired playlist imports failed', error);
+      });
+    }, PLAYLIST_IMPORT_PURGE_INTERVAL_MS);
+    this.purgeTimer.unref();
+  }
+
+  /** Stops the daily purge. */
+  public onModuleDestroy(): void {
+    if (this.purgeTimer !== undefined) clearInterval(this.purgeTimer);
+  }
+
+  /**
+   * Deletes every import past `expiresAt`, with its videos, so YouTube API data
+   * is not kept beyond 30 days (ADR-0014, RFC-0001). The videos are deleted
+   * explicitly as well as by the foreign key's cascade, so the purge does not
+   * depend on the cascade being present.
+   *
+   * @returns how many imports were deleted
+   */
+  public async purgeExpired(): Promise<number> {
+    const expired = await this.imports.find({
+      where: { expiresAt: LessThanOrEqual(new Date()) },
+    });
+    if (expired.length < 1) return 0;
+    await this.dataSource.transaction(async (manager) => {
+      for (const row of expired) {
+        await manager.delete(PlaylistVideoRecord, { importId: row.id });
+        await manager.delete(PlaylistImportRecord, { id: row.id });
+      }
+    });
+    return expired.length;
+  }
 
   /**
    * Fetches a playlist through the YouTube catalog port and stores its
@@ -49,6 +105,7 @@ export class PlaylistImportsService implements IPlaylistImportService {
    * @throws BadGatewayException when YouTube cannot be reached (from the catalog)
    */
   public async importPlaylist(input: ImportPlaylistInput): Promise<PlaylistImport> {
+    await this.purgeExpired();
     const sourcePlaylistId = parsePlaylistLink(input.playlistLink);
     const listed = await this.catalog.listPlaylistVideos(sourcePlaylistId);
 

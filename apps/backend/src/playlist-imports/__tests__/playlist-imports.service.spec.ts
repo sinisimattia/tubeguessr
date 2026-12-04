@@ -130,4 +130,46 @@ describe('PlaylistImportsService', () => {
         .rejects.toBeInstanceOf(PlaylistImportNotFoundError);
     });
   });
+
+  describe('purgeExpired (YouTube 30-day storage limit)', () => {
+    it('deletes an expired import and its videos and keeps an unexpired one', async () => {
+      const { service, source, catalog, expireAll } = makePlaylistImportsWorld([
+        catalogVideo('aaaaaaaaaaa'),
+        catalogVideo('bbbbbbbbbbb'),
+      ]);
+      const expired = await service.importPlaylist({ playlistLink: LINK });
+      expireAll();
+      catalog.videos = [catalogVideo('ccccccccccc')];
+      // importPlaylist itself purges first, so use the method directly below
+      // by seeding the survivor rather than importing it.
+      source.seed(PlaylistImportRecord, [{
+        id: 'survivor',
+        sourcePlaylistId: 'PLsurvivor0001',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 1000 * 60),
+      }]);
+      source.seed(PlaylistVideoRecord, [{
+        id: 'survivor-video', importId: 'survivor', position: 0, videoId: 'ccccccccccc',
+        title: 't', channelId: 'c', channelTitle: 'ct', thumbnailUrl: 'u', madeForKids: false,
+      }]);
+
+      await service.purgeExpired();
+
+      expect(source.all(PlaylistImportRecord).map((row) => row.id)).toEqual(['survivor']);
+      expect(source.all(PlaylistVideoRecord).map((row) => row.importId)).toEqual(['survivor']);
+      expect(source.all(PlaylistImportRecord).some((row) => row.id === expired.id)).toBe(false);
+    });
+
+    it('runs at the start of every importPlaylist call', async () => {
+      const { service, source, expireAll } = makePlaylistImportsWorld([catalogVideo('aaaaaaaaaaa')]);
+      const first = await service.importPlaylist({ playlistLink: LINK });
+      expireAll();
+
+      const second = await service.importPlaylist({ playlistLink: LINK });
+
+      expect(source.all(PlaylistImportRecord).map((row) => row.id)).toEqual([second.id]);
+      expect(source.all(PlaylistVideoRecord).every((row) => row.importId === second.id)).toBe(true);
+      expect(first.id).not.toBe(second.id);
+    });
+  });
 });
