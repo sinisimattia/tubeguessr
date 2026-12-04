@@ -116,6 +116,12 @@ services:
       MFA_WEBAUTHN_ENABLED: ${MFA_WEBAUTHN_ENABLED:-}
       MFA_WEBAUTHN_RP_ID: ${MFA_WEBAUTHN_RP_ID:-}
       MFA_WEBAUTHN_ORIGIN: ${MFA_WEBAUTHN_ORIGIN:-}
+      # The YouTube Data API key the playlist import reads with. Required, with no default:
+      # the backend selects its catalog adapter by this key's presence and refuses to boot in
+      # production without one (it would otherwise serve eight fixture videos to real
+      # players). It reaches the container ONLY from the shell or the project root's .env;
+      # apps/backend/.env does not, because this line overrides it.
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:?YOUTUBE_API_KEY is required}
       # Where the dev mailer writes one JSON file per message. It has a default because a
       # wrong value costs a message nobody could have read anyway; the origin above does
       # not, because a wrong value there is a credential delivered to the wrong place.

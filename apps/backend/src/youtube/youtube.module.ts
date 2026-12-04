@@ -7,15 +7,15 @@ import { type IYouTubeCatalog, YOUTUBE_CATALOG } from './IYouTubeCatalog';
 /**
  * Picks the adapter for this deployment, once, at start-up.
  *
- * A non-empty `YOUTUBE_API_KEY` selects {@link YouTubeDataApiCatalog}; absent
- * or empty selects {@link FixtureYouTubeCatalog}, whose constructor throws
+ * A non-empty `YOUTUBE_API_KEY` selects {@link YouTubeDataApiCatalog}; absent,
+ * empty or whitespace-only selects {@link FixtureYouTubeCatalog}, whose constructor throws
  * under `NODE_ENV=production` — so a production deployment without a key
  * refuses to boot rather than serving fixtures. Exported by name so the spec
  * tests the function that ships.
  */
 export function buildYouTubeCatalog(config: ConfigService): IYouTubeCatalog {
   const key = config.get<string>('YOUTUBE_API_KEY');
-  return typeof key === 'string' && key.length > 0
+  return typeof key === 'string' && key.trim().length > 0
     ? new YouTubeDataApiCatalog(config)
     : new FixtureYouTubeCatalog();
 }

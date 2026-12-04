@@ -19,6 +19,10 @@ describe('buildYouTubeCatalog', () => {
     expect(buildYouTubeCatalog(configWith(undefined))).toBeInstanceOf(FixtureYouTubeCatalog);
   });
 
+  it('treats a whitespace-only key as unset (compose passes an empty string through in dev)', () => {
+    expect(buildYouTubeCatalog(configWith('  '))).toBeInstanceOf(FixtureYouTubeCatalog);
+  });
+
   it('refuses to boot in production with no key', () => {
     const original = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
