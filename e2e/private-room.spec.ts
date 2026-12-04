@@ -31,6 +31,11 @@ import type { Locator, Page } from '@playwright/test';
 
 const PLAYLIST_LINK = 'https://www.youtube.com/playlist?list=PLfixture0001';
 const ROUND_COUNT = 2;
+const YOUTUBE_FRAME = [
+  'iframe[src*="youtube.com"]',
+  'iframe[src*="youtube-nocookie.com"]',
+  'iframe[title="YouTube video player"]',
+].join(', ');
 
 /** Titles of the fixture videos, all of which contain "Fixture:". */
 const ANSWER_HEADING = /^Fixture: /;
@@ -45,6 +50,8 @@ async function createRoomAsHost(page: Page): Promise<string> {
   await expect(page.getByText('Playable videos: 7. Channels: 3.')).toBeVisible();
 
   await page.getByLabel('Rounds', { exact: true }).fill(String(ROUND_COUNT));
+  // 10 s is the brief's value and deliberate: the round ends as soon as both players have
+  // locked in, and the guest locks in within a second of the host.
   await page.getByLabel('Seconds per round').fill('10');
   await page.getByRole('radio', { name: /^Live/ }).check();
   await page.getByLabel('Your nickname').fill('A');
@@ -75,6 +82,15 @@ function lockedPickRows(page: Page, pick: string): Locator {
   return page.locator('[data-player-row]').filter({ hasText: pick });
 }
 
+/**
+ * No YouTube player on the page. Scoped to YouTube's frames: Nuxt DevTools can mount an
+ * iframe of its own on the dev stack. The title is matched too, because YouTube's player
+ * frame can have an empty `src` when the IFrame API refuses a video id.
+ */
+async function expectNoYouTubeFrame(page: Page): Promise<void> {
+  await expect(page.locator(YOUTUBE_FRAME)).toHaveCount(0);
+}
+
 async function expectRound(page: Page, roundIndex: number): Promise<void> {
   await expect(page.getByText(`Round ${roundIndex} of ${ROUND_COUNT}`)).toBeVisible();
   await expect(page.getByRole('img', { name: 'The thumbnail of the video to guess' })).toBeVisible();
@@ -101,7 +117,7 @@ test('two players play a private room to the final standings', async ({ browser 
     // Round 1: the same round on both screens, a drawn thumbnail, and no YouTube player.
     for (const page of [host, guest]) {
       await expectRound(page, 1);
-      await expect(page.locator('iframe')).toHaveCount(0);
+      await expectNoYouTubeFrame(page);
     }
 
     // The host locks in first. The guest, still guessing, must not see the host's pick.
@@ -110,7 +126,7 @@ test('two players play a private room to the final standings', async ({ browser 
     await expect(guest.getByText('Locked in')).toBeVisible();
     await guest.getByLabel('Search the playlist').fill('Sourdough');
     await expect(lockedPickRows(guest, 'Fixture: Ocean Waves')).toHaveCount(0);
-    await expect(guest.locator('iframe')).toHaveCount(0);
+    await expectNoYouTubeFrame(guest);
 
     // Once the guest locks in too, every player has locked in and the round ends.
     await guest.getByRole('button', { name: /Sourdough/ }).first().click();
@@ -129,7 +145,7 @@ test('two players play a private room to the final standings', async ({ browser 
     // Round 2, played the same way.
     for (const page of [host, guest]) {
       await expectRound(page, 2);
-      await expect(page.locator('iframe')).toHaveCount(0);
+      await expectNoYouTubeFrame(page);
     }
     await guess(host, 'Alphabet');
     await guess(guest, 'Alphabet');
