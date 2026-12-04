@@ -35,3 +35,11 @@ The built-in pane is Chromium inside Electron, not desktop Chrome. Before re-des
 | micro-loop (1 s) | 847 ms | visible continuously; `BUFFERING` ~300 ms on each of 24 seeks |
 | limited scrub, one seek 60→72 s | — | visible immediately and at ~3 s; gone by ~8 s |
 | plain, privacy-enhanced host (`youtube-nocookie.com`) | — | same overlay, visible at ~2 s and ~4 s |
+
+## Research: how "video background" plugins hide YouTube's UI (2026-12-04)
+
+- **Technique:** every library checked (jquery.mb.YTPlayer, youtube-background, CodePen patterns) oversizes the iframe inside an `overflow:hidden` box so the title bar and logo are cropped off-screen, often plus a transparent click-blocking div or `pointer-events:none`. No player parameter can hide the title any more (`showinfo` ignored since 2018, `modestbranding` since 2023).
+- **Elementor** (major builder) says it cannot hide the title, because YouTube controls it, and recommends self-hosted MP4 or Vimeo.
+- **Limits even if used:** cropping can't hide centred UI (play/pause bezel, "More videos" panel, end screen) and is fragile across aspect ratios and YouTube UI changes.
+- **Compliance:** cropping is implicitly prohibited (Developer Policies III.I.4 links, III.F.2.c attribution, III.I.6 blocking; Required Minimum Functionality: no changes to the player not described in the docs). A covering overlay is explicitly prohibited (RMF: no overlays "in front of any part" of the player). → Not usable for tubeguessr.
+- **Vimeo** has an official `background=1` mode with no UI, but only for videos owned by the (reportedly paid) account, not arbitrary public videos.
