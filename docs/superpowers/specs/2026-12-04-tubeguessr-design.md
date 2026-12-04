@@ -1,6 +1,6 @@
 # tubeguessr — Design
 
-*Date: 2026-12-04 · Status: **revision 2, pending approval**. Revision 1 (video clips + timestamp guessing) was approved, then failed Phase 0; this revision replaces its round design.*
+*Date: 2026-12-04 · Status: **revision 2, approved 2026-12-04**. Revision 1 (video clips + timestamp guessing) was approved, then failed Phase 0; this revision replaces its round design.*
 
 Items marked *(builder's call)* were filled in during writing, not decided in conversation. Check them while reading.
 
