@@ -68,6 +68,8 @@ import { InvitationRecord } from '../organizations/invitation-record.entity';
 import { MembershipRecord } from '../organizations/membership-record.entity';
 import { OrganizationRecord } from '../organizations/organization-record.entity';
 import { OrganizationsModule } from '../organizations/organizations.module';
+import { PlaylistImportRecord } from '../playlist-imports/playlist-import-record.entity';
+import { PlaylistVideoRecord } from '../playlist-imports/playlist-video-record.entity';
 import { UserRecord } from '../users/user-record.entity';
 import { UsersModule } from '../users/users.module';
 
@@ -448,6 +450,8 @@ describe('the composition root', () => {
         MfaChallengeRecord,
         MfaRecoveryCodeRecord,
         RateLimitCounterRecord,
+        PlaylistImportRecord,
+        PlaylistVideoRecord,
       ]);
     });
 

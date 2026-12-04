@@ -51,5 +51,10 @@
   },
   "youtube": {
     "unavailable": "YouTube could not be reached. Try again in a moment"
+  },
+  "playlist_imports": {
+    "invalid_link": "That is not a YouTube playlist link. Paste a link containing list=… or a playlist ID",
+    "no_playable_videos": "That playlist has no videos that can be played in a game",
+    "not_found": "That playlist import was not found or has expired"
   }
 }

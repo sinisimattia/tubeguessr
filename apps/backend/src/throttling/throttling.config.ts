@@ -7,7 +7,8 @@ export type ThrottleBucket
     | 'mfa-mint'
     | 'mfa-proof'
     | 'credential'
-    | 'reset-credential';
+    | 'reset-credential'
+    | 'playlistImport';
 
 /** Where a bucket's subject is found on the request. */
 export enum ThrottleSubject {
@@ -88,6 +89,16 @@ export const BUCKET_SUBJECT: Record<ThrottleBucket, ThrottleSubject> = {
   // caller trying a different credential each time is a different subject every
   // time and is bounded by the credential's entropy rather than by this budget.
   'reset-credential': ThrottleSubject.RESET_CREDENTIAL,
+  // The guard never keys on the network address (see `ForgeThrottlerGuard`), so
+  // an anonymous route has no client identity to count against; this one takes
+  // the subject sign-in uses. `POST /playlist-imports` carries no `email`, so
+  // every request reads as `ForgeThrottlerGuard.MALFORMED` and the budget is ONE
+  // counter shared by every caller of the deployment, not one per client. That
+  // bounds what an anonymous caller can spend of the YouTube Data API quota and
+  // is also why it is a deployment-wide ceiling and not a fairness limit. Moving
+  // it to a real per-client subject needs a trustworthy network identity, which
+  // this deployment does not have.
+  playlistImport: ThrottleSubject.ADDRESS,
 };
 
 /** How generously a bucket is spent. */
@@ -100,6 +111,7 @@ export interface BucketDefinition {
 }
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 /**
  * The budgets, with their defaults.
@@ -156,6 +168,12 @@ export function buildBuckets(config: ConfigService): Record<ThrottleBucket, Buck
       limit: num('THROTTLE_CREDENTIAL_LIMIT', 10),
       ttl: num('THROTTLE_CREDENTIAL_WINDOW_MS', 15 * MINUTE),
       blockDuration: num('THROTTLE_CREDENTIAL_WINDOW_MS', 15 * MINUTE),
+    },
+    // 10 per hour. Each import spends YouTube Data API quota.
+    playlistImport: {
+      limit: num('THROTTLE_PLAYLIST_IMPORT_LIMIT', 10),
+      ttl: num('THROTTLE_PLAYLIST_IMPORT_WINDOW_MS', HOUR),
+      blockDuration: num('THROTTLE_PLAYLIST_IMPORT_WINDOW_MS', HOUR),
     },
   };
 }

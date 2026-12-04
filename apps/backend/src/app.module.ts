@@ -31,6 +31,9 @@ import { InvitationRecord } from './organizations/invitation-record.entity';
 import { MembershipRecord } from './organizations/membership-record.entity';
 import { OrganizationRecord } from './organizations/organization-record.entity';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { PlaylistImportRecord } from './playlist-imports/playlist-import-record.entity';
+import { PlaylistImportsModule } from './playlist-imports/playlist-imports.module';
+import { PlaylistVideoRecord } from './playlist-imports/playlist-video-record.entity';
 import { UserRecord } from './users/user-record.entity';
 import { UsersModule } from './users/users.module';
 import { YouTubeModule } from './youtube';
@@ -98,6 +101,8 @@ export function typeOrmOptions(config: ConfigService): TypeOrmModuleOptions {
       // the table is queried with raw SQL through the `DataSource`, so no
       // repository for this record is ever injected.
       RateLimitCounterRecord,
+      PlaylistImportRecord,
+      PlaylistVideoRecord,
     ],
     synchronize: false,
   };
@@ -242,6 +247,7 @@ export const GLOBAL_PROVIDERS: Provider[] = [
     UsersModule,
     OrganizationsModule,
     YouTubeModule,
+    PlaylistImportsModule,
   ],
   providers: GLOBAL_PROVIDERS,
 })

@@ -1,5 +1,6 @@
 import { AuthController } from '../../auth/auth.controller';
 import { MfaController } from '../../mfa/mfa.controller';
+import { PlaylistImportsController } from '../../playlist-imports/playlist-imports.controller';
 import { ForgeThrottlerGuard } from '../forge-throttler.guard';
 import { THROTTLE_BUCKET } from '../throttled.decorator';
 import { ThrottleSubject } from '../throttling.config';
@@ -49,6 +50,7 @@ const EXPECTED: ReadonlyArray<readonly [string, string, string, unknown]> = [
   ['MfaController', 'remove', 'mfa-proof', MfaController],
   ['MfaController', 'webAuthnOptions', 'mfa-mint', MfaController],
   ['MfaController', 'webAuthnVerify', 'mfa-attempt', MfaController],
+  ['PlaylistImportsController', 'create', 'playlistImport', PlaylistImportsController],
 ];
 
 /** A value that names no challenge. Named, not inlined, so no line reads as a populated secret. */
