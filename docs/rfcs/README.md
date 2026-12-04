@@ -9,5 +9,6 @@ not here.
 | Number | Title | Status |
 |--------|-------|--------|
 | [0001](0001-tubeguessr-game-design.md) | tubeguessr — Game Design | Accepted |
+| [0002](0002-game-and-playlist-domains.md) | Game and Playlist Domains | Proposed |
 
 Implementation plans that carry an RFC into code live in [`docs/plans/`](../plans/README.md).
