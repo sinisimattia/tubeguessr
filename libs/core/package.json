@@ -211,6 +211,30 @@
     "./games/types": {
       "types": "./dist/games/types/index.d.ts",
       "default": "./dist/games/types/index.js"
+    },
+    "./playlists/contracts": {
+      "types": "./dist/playlists/contracts/index.d.ts",
+      "default": "./dist/playlists/contracts/index.js"
+    },
+    "./playlists/entities": {
+      "types": "./dist/playlists/entities/index.d.ts",
+      "default": "./dist/playlists/entities/index.js"
+    },
+    "./playlists/errors": {
+      "types": "./dist/playlists/errors/index.d.ts",
+      "default": "./dist/playlists/errors/index.js"
+    },
+    "./playlists/policies": {
+      "types": "./dist/playlists/policies/index.d.ts",
+      "default": "./dist/playlists/policies/index.js"
+    },
+    "./playlists/testing": {
+      "types": "./dist/playlists/testing/index.d.ts",
+      "default": "./dist/playlists/testing/index.js"
+    },
+    "./playlists/types": {
+      "types": "./dist/playlists/types/index.d.ts",
+      "default": "./dist/playlists/types/index.js"
     }
   },
   "scripts": {
