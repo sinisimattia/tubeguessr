@@ -96,6 +96,33 @@ describe('YouTubeDataApiCatalog', () => {
     expect(videos[0]).toMatchObject({ title: 'A', channelId: 'c1', channelTitle: 'Chan 1' });
   });
 
+  it.each([
+    ['thumbnail', { thumbnails: {} }],
+    ['title', { title: '' }],
+    ['channelId', { channelId: '' }],
+    ['channelTitle', { channelTitle: '' }],
+  ])('marks an otherwise playable video unplayable when its %s is missing', async (_field, override) => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/playlistItems')) {
+        return json({ items: [{ contentDetails: { videoId: 'vidX' } }] });
+      }
+      return json({
+        items: [{
+          id: 'vidX',
+          snippet: {
+            title: 'T', channelId: 'c1', channelTitle: 'Chan',
+            thumbnails: { default: thumb('default') },
+            ...override,
+          },
+          status: { embeddable: true, privacyStatus: 'public', madeForKids: false },
+        }],
+      });
+    });
+    const [video] = await new YouTubeDataApiCatalog(config).listPlaylistVideos('PLx');
+    expect(video.playable).toBe(false);
+  });
+
   it('stops at 500 videos', async () => {
     fetchMock.mockImplementation(async (input: unknown) => {
       const url = new URL(String(input));

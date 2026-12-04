@@ -88,14 +88,20 @@ export class YouTubeDataApiCatalog implements IYouTubeCatalog {
       if (!item) continue;
       const thumbnails = item.snippet?.thumbnails ?? {};
       const key = THUMBNAIL_PREFERENCE.find((k) => thumbnails[k]?.url);
+      const title = item.snippet?.title ?? '';
+      const channelId = item.snippet?.channelId ?? '';
+      const channelTitle = item.snippet?.channelTitle ?? '';
+      const thumbnailUrl = key ? (thumbnails[key]?.url ?? '') : '';
+      // A video missing any shown fact would render a blank round, so it is never playable.
+      const complete = [title, channelId, channelTitle, thumbnailUrl].every((v) => v !== '');
       videos.push({
         videoId: id,
-        title: item.snippet?.title ?? '',
-        channelId: item.snippet?.channelId ?? '',
-        channelTitle: item.snippet?.channelTitle ?? '',
-        thumbnailUrl: key ? (thumbnails[key]?.url ?? '') : '',
+        title,
+        channelId,
+        channelTitle,
+        thumbnailUrl,
         madeForKids: item.status?.madeForKids === true,
-        playable: item.status?.embeddable === true && item.status.privacyStatus !== 'private',
+        playable: complete && item.status?.embeddable === true && item.status.privacyStatus !== 'private',
       });
     }
     return videos;
