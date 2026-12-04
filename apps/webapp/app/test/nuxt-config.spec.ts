@@ -31,7 +31,7 @@ interface ConfigShape {
   components?: { path: string }[];
   routeRules?: Record<string, { ssr?: boolean; headers?: Record<string, string> }>;
   runtimeConfig?: { public?: { gameServerUrl?: string } };
-  vite?: { optimizeDeps?: { include?: string[] } };
+  vite?: { optimizeDeps?: { include?: string[]; force?: boolean } };
 }
 
 /** The part of `libs/core/package.json` this spec reads. */
@@ -128,5 +128,16 @@ describe('nuxt.config.ts', () => {
 
     expect(applicationSubpaths.length).toBeGreaterThan(0);
     expect(config.vite?.optimizeDeps?.include).toEqual(expect.arrayContaining(applicationSubpaths));
+  });
+
+  // The pre-bundle is cached under `node_modules/.cache/vite`, keyed on the lockfile and
+  // this config, not on what is in `libs/core/dist`. Rebuilding core (the dev CMD does it
+  // on every start) leaves the cached copy as it was: a symbol core adds or moves is
+  // `undefined` in the browser while every test and typecheck passes, and the dev stack
+  // fails at runtime. That happened: core's games enums gained the room protocol, and
+  // creating a room failed until the cache was deleted. Re-bundling on every dev start
+  // costs seconds and makes the dev server serve the core that was just built.
+  it('re-bundles on every dev start, so a rebuilt core is what the browser gets', () => {
+    expect(config.vite?.optimizeDeps?.force).toBe(true);
   });
 });

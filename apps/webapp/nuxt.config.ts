@@ -133,8 +133,13 @@ export default defineNuxtConfig({
   // are CommonJS-or-late-discovered dependencies Vite would otherwise find mid-session
   // and answer with a full page reload. `app/test/nuxt-config.spec.ts` checks the core
   // list against `libs/core/package.json`.
+  //
+  // `force` because the pre-bundle cache is keyed on the lockfile and this file, not on
+  // `libs/core/dist`: without it a rebuilt core is served from the old bundle, and a
+  // symbol core added is `undefined` in the browser. The spec says how that showed up.
   vite: {
     optimizeDeps: {
+      force: true,
       include: [
         ...coreApplicationSubpaths,
         'colyseus.js',
