@@ -87,8 +87,20 @@ export interface GameRoomListener {
   readonly roundReveal: (message: RoundRevealPayload) => void;
   /** The game is over. */
   readonly gameFinished: (message: GameFinishedPayload) => void;
-  /** The connection closed, for any reason. */
-  readonly left: () => void;
+  /**
+   * The connection closed, for any reason.
+   *
+   * @param code - the WebSocket close code
+   */
+  readonly left: (code: number) => void;
+}
+
+/** What a tab keeps so it can come back into a room as the same player after a reload. */
+export interface RoomReconnection {
+  /** The room's `reconnectionToken`, which the game server honours for its reconnection window. */
+  token: string;
+  /** The nickname the room was joined under, as typed. */
+  nickname: string;
 }
 
 /** The round being played, as `round:start` announced it. */

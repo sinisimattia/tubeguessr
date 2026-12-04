@@ -66,7 +66,8 @@ export function lobbyState(hostSessionId = 'session-self'): FakeRoomState {
 
 /**
  * A stand-in for a colyseus.js `Room`, implementing the handful of members this webapp
- * calls: `onMessage`, `onStateChange`, `onLeave`, `send`, `leave` and the two ids.
+ * calls: `onMessage`, `onStateChange`, `onLeave`, `send`, `leave`, the two ids and the
+ * reconnection token.
  *
  * @param roomId - the room's id
  * @param sessionId - this client's session in it
@@ -87,6 +88,7 @@ export function fakeGameRoom(roomId = 'room-1', sessionId = 'session-self'): Fak
   const room = {
     roomId,
     sessionId,
+    reconnectionToken: `${roomId}:token-${sessionId}`,
     get state() {
       return state;
     },

@@ -1,6 +1,5 @@
-import { GameClientMessage } from '@tubeguessr/core/games/enums';
 import { Client, Room } from '@colyseus/core';
-import { RoomPhase } from '@tubeguessr/core/games/enums';
+import { GameClientMessage, RoomPhase } from '@tubeguessr/core/games/enums';
 import { validateGameSettings } from '@tubeguessr/core/games/policies';
 import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
 import { normalizeNickname } from '../players/normalizeNickname';
@@ -35,6 +34,9 @@ export class GameRoom extends Room<GameRoomState> {
   /** The room admits this many players, and no more. */
   public maxClients = MAXIMUM_PLAYERS;
 
+  /** How long a dropped player may come back as themselves, in seconds. */
+  private reconnectionWindowSeconds = 0;
+
   /** Runs the rounds; made once the import and settings have been checked. */
   private roundController!: RoundController;
 
@@ -56,6 +58,7 @@ export class GameRoom extends Room<GameRoomState> {
         videoCount: playlistImport.videos.length,
         channelCount: playlistImport.channelCount,
       });
+      this.reconnectionWindowSeconds = options.reconnectionWindowSeconds;
       this.setState(new GameRoomState());
       this.state.importId = playlistImport.id;
       const settingsState = this.state.settings;
@@ -115,21 +118,34 @@ export class GameRoom extends Room<GameRoomState> {
   }
 
   /**
-   * Removes a player, and passes host to the oldest player left if the host went.
+   * Handles a player's socket closing.
    *
-   * @param client - the player leaving
+   * A player who left on purpose is removed at once. One whose connection dropped (a reload,
+   * a phone switching apps) keeps their seat, score and host role for the reconnection
+   * window, marked as not connected so the round does not wait on them; if they come back
+   * they pick up where the game is, and if not they are removed as if they had left.
+   *
+   * @param client - the player whose socket closed
+   * @param consented - whether they left on purpose
    */
-  public onLeave(client: Client): void {
-    this.state.players.delete(client.sessionId);
-    if (this.state.hostSessionId === client.sessionId) {
-      this.state.hostSessionId = pickNextHostSessionId(
-        [...this.state.players.entries()].map(([sessionId, player]) => ({
-          sessionId,
-          connectedAt: player.connectedAt,
-        })),
-      );
+  public async onLeave(client: Client, consented?: boolean): Promise<void> {
+    const player = this.state.players.get(client.sessionId);
+    if (player === undefined) {
+      return;
     }
-    this.roundController.handlePlayerLeft(client.sessionId);
+    if (!consented) {
+      player.connected = false;
+      this.roundController.handlePlayerDisconnected(client.sessionId);
+      try {
+        await this.allowReconnection(client, this.reconnectionWindowSeconds);
+        player.connected = true;
+        this.roundController.handlePlayerReconnected(client.sessionId);
+        return;
+      } catch {
+        // The window closed, or the room is going away: the player is gone for good.
+      }
+    }
+    this.removePlayer(client.sessionId);
   }
 
   /**
@@ -151,6 +167,20 @@ export class GameRoom extends Room<GameRoomState> {
    */
   protected startGame(): void {
     this.roundController.start();
+  }
+
+  /** Removes a player, and passes host to the oldest player left if the host went. */
+  private removePlayer(sessionId: string): void {
+    this.state.players.delete(sessionId);
+    if (this.state.hostSessionId === sessionId) {
+      this.state.hostSessionId = pickNextHostSessionId(
+        [...this.state.players.entries()].map(([candidateId, player]) => ({
+          sessionId: candidateId,
+          connectedAt: player.connectedAt,
+        })),
+      );
+    }
+    this.roundController.handlePlayerLeft(sessionId);
   }
 
   private handleStart(client: Client): void {

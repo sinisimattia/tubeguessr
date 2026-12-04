@@ -72,6 +72,7 @@
       "joinPrompt": "Choose a nickname to join this game.",
       "join": "Join game",
       "connectionLost": "You are no longer connected to this game.",
+      "reconnecting": "Connection lost. Getting you back into the game…",
       "backHome": "Back to the home page",
       "waitingForNextRound": "You are in. The next round starts when the host moves on."
     },

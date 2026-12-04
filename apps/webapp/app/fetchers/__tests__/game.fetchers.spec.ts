@@ -14,6 +14,7 @@ const calls = vi.hoisted(() => ({
   constructed: [] as string[],
   create: [] as { roomName: string; options: unknown }[],
   joinById: [] as { roomId: string; options: unknown }[],
+  reconnect: [] as string[],
   failure: null as Error | null,
 }));
 
@@ -26,6 +27,13 @@ vi.mock('colyseus.js', () => {
     public create(roomName: string, options: unknown): Promise<{ roomId: string }> {
       calls.create.push({ roomName, options });
       return calls.failure === null ? Promise.resolve({ roomId: 'room-1' }) : Promise.reject(calls.failure);
+    }
+
+    public reconnect(token: string): Promise<{ roomId: string }> {
+      calls.reconnect.push(token);
+      return calls.failure === null
+        ? Promise.resolve({ roomId: token.split(':')[0] ?? '' })
+        : Promise.reject(calls.failure);
     }
 
     public joinById(roomId: string, options: unknown): Promise<{ roomId: string }> {
@@ -53,6 +61,7 @@ const {
   createGame,
   joinGame,
   listenToRoom,
+  reconnectGame,
   requestNextRound,
   sendGuess,
   startGame,
@@ -64,6 +73,7 @@ describe('game fetchers', () => {
     calls.constructed.length = 0;
     calls.create.length = 0;
     calls.joinById.length = 0;
+    calls.reconnect.length = 0;
     calls.failure = null;
   });
 
@@ -121,6 +131,23 @@ describe('game fetchers', () => {
 
       await expect(joinGame('ws://game.test', 'room-9', ''))
         .rejects.toMatchObject({ reason: GameRefusalReason.InvalidNickname });
+    });
+  });
+
+  describe('reconnectGame', () => {
+    it('reconnects with the token, on the configured server', async () => {
+      const room = await reconnectGame('ws://game.test', 'room-9:token');
+
+      expect(room.roomId).toBe('room-9');
+      expect(calls.constructed).toEqual(['ws://game.test']);
+      expect(calls.reconnect).toEqual(['room-9:token']);
+    });
+
+    it('turns any failure into a GameServerRefusal', async () => {
+      calls.failure = new Error('room "room-9" not found');
+
+      await expect(reconnectGame('ws://game.test', 'room-9:token'))
+        .rejects.toMatchObject({ reason: GameRefusalReason.Unavailable });
     });
   });
 
@@ -212,7 +239,7 @@ describe('game fetchers', () => {
 
       fake.drop();
 
-      expect(heard).toEqual([['left', undefined]]);
+      expect(heard).toEqual([['left', 1006]]);
     });
   });
 

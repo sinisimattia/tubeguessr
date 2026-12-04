@@ -6,6 +6,7 @@ import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
 import { useGame } from '~/composables/useGame';
 import { useGameStore } from '~/stores/game';
 import { stubNuxtAutoImports } from '~/test/stubNuxtAutoImports';
+import { readRoomReconnection, saveRoomReconnection } from '~/utils/roomReconnection';
 import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { GameRoom } from '~/types';
 import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
@@ -14,6 +15,7 @@ import { RoomPhase } from '@tubeguessr/core/games/enums';
 const fetchers = vi.hoisted(() => ({
   createGame: vi.fn(),
   joinGame: vi.fn(),
+  reconnectGame: vi.fn(),
 }));
 
 // Only the two calls that open a connection are faked; listening and sending run for real
@@ -38,6 +40,8 @@ describe('useGame', () => {
     setActivePinia(createPinia());
     fetchers.createGame.mockReset();
     fetchers.joinGame.mockReset();
+    fetchers.reconnectGame.mockReset();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -49,6 +53,43 @@ describe('useGame', () => {
 
     expect(pending.value).toBe(false);
     expect(refusal.value).toBeNull();
+  });
+
+  describe('reconnecting', () => {
+    it('keeps what a reload needs to come back into the room it joined', async () => {
+      const room = fakeRoom('room-1');
+      fetchers.joinGame.mockResolvedValue(room);
+
+      await useGame().join('room-1', 'Grace');
+
+      expect(readRoomReconnection('room-1'))
+        .toEqual({ token: room.reconnectionToken, nickname: 'Grace' });
+    });
+
+    it('resumes a room from before a reload on the configured server, pending meanwhile', async () => {
+      const back = fakeRoom('room-1');
+      let finish: (room: GameRoom) => void = () => undefined;
+      fetchers.reconnectGame.mockReturnValue(new Promise<GameRoom>((resolve) => {
+        finish = resolve;
+      }));
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Grace' });
+      const { resume, pending, isInRoom } = useGame();
+
+      const resumed = resume('room-1');
+      expect(pending.value).toBe(true);
+      finish(back);
+
+      await expect(resumed).resolves.toBe(true);
+      expect(fetchers.reconnectGame).toHaveBeenCalledWith('ws://game.test', 'room-1:saved');
+      expect(pending.value).toBe(false);
+      expect(isInRoom('room-1')).toBe(true);
+    });
+
+    it('says when the connection is being recovered', () => {
+      const { reconnecting } = useGame();
+
+      expect(reconnecting.value).toBe(false);
+    });
   });
 
   describe('create', () => {

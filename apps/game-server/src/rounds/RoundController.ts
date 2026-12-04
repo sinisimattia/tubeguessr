@@ -47,6 +47,10 @@ export class RoundController {
   private thumbnailWait: IRoundTimer | null = null;
   private roundTimer: IRoundTimer | null = null;
   private stopped = false;
+  /** The last reveal sent, shown again to a player who comes back during it. */
+  private lastReveal: RoundRevealPayload | null = null;
+  /** The final standings, shown again to a player who comes back after the game. */
+  private finishedPayload: GameFinishedPayload | null = null;
 
   /**
    * Picks the game's videos up front, one per round, without repeats.
@@ -203,6 +207,61 @@ export class RoundController {
   public handlePlayerLeft(sessionId: string): void {
     this.loadedSessionIds.delete(sessionId);
     this.guessesBySessionId.delete(sessionId);
+    this.reconsiderWaits();
+  }
+
+  /**
+   * Stops waiting on a player whose connection dropped. They stay in the game, keeping a
+   * guess they already locked in, but neither the thumbnail wait nor the "everyone locked in"
+   * end waits for them while they are away.
+   *
+   * @param sessionId - the player who dropped; still in the state, marked not connected
+   */
+  public handlePlayerDisconnected(sessionId: string): void {
+    void sessionId; // the state already says who is away; the waits read it from there
+    this.reconsiderWaits();
+  }
+
+  /**
+   * Brings a player who reconnected up to date with where the game is: the round's
+   * thumbnail and deadline (and, if they had locked in, their own pick, plus in Live
+   * visibility the picks they had seen), the reveal they missed, or the final standings.
+   * Never anything about the answer before the reveal.
+   *
+   * @param sessionId - the player who came back; connected again in the state
+   */
+  public handlePlayerReconnected(sessionId: string): void {
+    if (this.stopped) {
+      return;
+    }
+    if (this.state.phase === RoomPhase.Reveal && this.lastReveal !== null) {
+      this.messenger.send(sessionId, GameServerMessage.RoundReveal, this.lastReveal);
+      return;
+    }
+    if (this.state.phase === RoomPhase.Finished && this.finishedPayload !== null) {
+      this.messenger.send(sessionId, GameServerMessage.GameFinished, this.finishedPayload);
+      return;
+    }
+    this.handlePlayerJoined(sessionId);
+    if (this.state.phase !== RoomPhase.Round || !this.guessesBySessionId.has(sessionId)) {
+      return;
+    }
+    for (const [guesserId, guess] of this.guessesBySessionId) {
+      const isLive = this.settings.guessVisibility === GuessVisibility.Live;
+      if (guesserId !== sessionId && !isLive) {
+        continue;
+      }
+      const payload: GuessLockedPayload = {
+        sessionId: guesserId,
+        videoId: guess.videoId,
+        channelId: guess.channelId,
+      };
+      this.messenger.send(sessionId, GameServerMessage.GuessLocked, payload);
+    }
+  }
+
+  /** After someone left or dropped: start the timer, or end the round, if no one else holds it up. */
+  private reconsiderWaits(): void {
     if (this.stopped || this.state.phase !== RoomPhase.Round) {
       return;
     }
@@ -211,6 +270,13 @@ export class RoundController {
       return;
     }
     this.endRoundIfEveryoneLockedIn();
+  }
+
+  /** The players the round waits on: everyone whose connection is open. */
+  private connectedSessionIds(): string[] {
+    return [...this.state.players.entries()]
+      .filter(([, player]) => player.connected)
+      .map(([sessionId]) => sessionId);
   }
 
   private startRound(roundIndex: number): void {
@@ -237,11 +303,13 @@ export class RoundController {
   }
 
   private startTimerIfEveryoneLoaded(): void {
-    // An empty room is about to be disposed; "everyone" being no one starts nothing.
-    if (this.state.players.size === 0) {
+    // With no one connected, "everyone" being no one starts nothing: the room is either
+    // about to be disposed or waiting for its players to come back; the load cap still runs.
+    const waitingOn = this.connectedSessionIds();
+    if (waitingOn.length === 0) {
       return;
     }
-    for (const sessionId of this.state.players.keys()) {
+    for (const sessionId of waitingOn) {
       if (!this.loadedSessionIds.has(sessionId)) {
         return;
       }
@@ -351,10 +419,11 @@ export class RoundController {
 
   /** @returns whether the round ended */
   private endRoundIfEveryoneLockedIn(): boolean {
-    if (this.state.players.size === 0) {
+    const waitingOn = this.connectedSessionIds();
+    if (waitingOn.length === 0) {
       return false;
     }
-    for (const sessionId of this.state.players.keys()) {
+    for (const sessionId of waitingOn) {
       if (!this.guessesBySessionId.has(sessionId)) {
         return false;
       }
@@ -387,6 +456,7 @@ export class RoundController {
     this.state.phase = RoomPhase.Reveal;
     this.state.roundEndsAt = 0;
     const payload: RoundRevealPayload = { answer: video.toJSON(), scores, picks, channelPicks };
+    this.lastReveal = payload;
     this.messenger.broadcast(GameServerMessage.RoundReveal, payload);
   }
 
@@ -402,6 +472,7 @@ export class RoundController {
         score: player.score,
       }));
     const payload: GameFinishedPayload = { standings };
+    this.finishedPayload = payload;
     this.messenger.broadcast(GameServerMessage.GameFinished, payload);
   }
 

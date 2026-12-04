@@ -5,6 +5,7 @@ import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import {
   acknowledgeThumbnail as sendThumbnailAcknowledgement,
   listenToRoom,
+  reconnectGame,
   requestNextRound,
   sendGuess,
   startGame,
@@ -20,6 +21,11 @@ import type {
   RoundRevealPayload,
   Standing,
 } from '~/types';
+import {
+  forgetRoomReconnection,
+  readRoomReconnection,
+  saveRoomReconnection,
+} from '~/utils/roomReconnection';
 
 /**
  * How long a guess may go unanswered before the store stops waiting for it.
@@ -29,6 +35,18 @@ import type {
  * the player would be left "locking in" until the reveal.
  */
 export const GUESS_ANSWER_TIMEOUT_MILLISECONDS = 5_000;
+
+/**
+ * When to try reconnecting after the connection drops, in milliseconds after the drop
+ * (each delay waits from the end of the previous attempt). About 15 s in all: inside the
+ * game server's 20 s reconnection window, so the last try still finds the seat held.
+ */
+const RECONNECT_DELAYS_MILLISECONDS: readonly number[] = [0, 1_000, 2_000, 4_000, 8_000];
+
+/** Resolves after a delay; at once for 0. */
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
 
 /**
  * The room this browser tab is connected to, and everything the room has said.
@@ -48,6 +66,12 @@ export const GUESS_ANSWER_TIMEOUT_MILLISECONDS = 5_000;
  * during a reveal, say). For the same reason a lock-in the state reports is trusted only
  * once the state has caught up with the round the messages announced.
  *
+ * **A dropped connection is recovered, not just reported.** The game server holds a dropped
+ * player's seat, score and host role for a short window; the store tries to reconnect within
+ * it, and only if every try fails reports the connection lost. A reload is recovered the same
+ * way: the room's reconnection token is kept in this tab's session storage, and `resume` uses
+ * it before the page asks for a nickname again. Leaving on purpose forgets it.
+ *
  * **The room is held in a `shallowRef`, and everything read from it is plain data.** A `Room`
  * is a live socket with its own state tree; making it deeply reactive would wrap every field
  * of it in a proxy and would try to put it in the SSR payload, where it cannot go. Nothing
@@ -59,6 +83,12 @@ export const useGameStore = defineStore('game', () => {
 
   /** The nickname the room was joined under, as typed (the room may have adjusted it). */
   const nickname = shallowRef<string | null>(null);
+
+  /** The game server the room is on, or `null` when it was not given (no reconnecting then). */
+  let serverUrl: string | null = null;
+
+  /** Whether the connection dropped and the store is trying to get back in. */
+  const reconnecting = ref(false);
 
   /** The room's synced state as last read, or `null` before it first arrives. */
   const snapshot = shallowRef<GameRoomSnapshot | null>(null);
@@ -187,6 +217,7 @@ export const useGameStore = defineStore('game', () => {
     settleGuess();
     acknowledgedRoundIndex.value = 0;
     connectionLost.value = false;
+    reconnecting.value = false;
   }
 
   /** Starts listening to a room; every handler ignores a room that is no longer held. */
@@ -235,7 +266,7 @@ export const useGameStore = defineStore('game', () => {
         reveal.value = null;
       },
       left: () => {
-        if (isHeld()) connectionLost.value = true;
+        if (isHeld()) void recover(joined);
       },
     });
   }
@@ -248,9 +279,13 @@ export const useGameStore = defineStore('game', () => {
    *
    * @param joined - the room the game server admitted this tab to
    * @param joinedAs - the nickname it was joined under
+   * @param gameServerUrl - the server it is on; without it a dropped connection is only
+   * reported, never recovered
    */
-  function adoptRoom(joined: GameRoom, joinedAs: string): void {
+  function adoptRoom(joined: GameRoom, joinedAs: string, gameServerUrl?: string): void {
     const previous = room.value;
+    if (gameServerUrl !== undefined) serverUrl = gameServerUrl;
+    saveRoomReconnection(joined.roomId, { token: joined.reconnectionToken, nickname: joinedAs });
     if (previous === joined) {
       nickname.value = joinedAs;
       return;
@@ -259,6 +294,7 @@ export const useGameStore = defineStore('game', () => {
     nickname.value = joinedAs;
     resetRoomState();
     if (previous !== null) {
+      if (previous.roomId !== joined.roomId) forgetRoomReconnection(previous.roomId);
       // Not awaited: the old connection's goodbye has no bearing on the new one, and
       // a failure to say it is the server's to notice by the socket closing.
       void previous.leave();
@@ -266,13 +302,70 @@ export const useGameStore = defineStore('game', () => {
     listen(joined);
   }
 
-  /** Leaves the room and forgets it. Does nothing when there is none. */
+  /**
+   * Tries to get back into a room whose connection dropped, a few times over the server's
+   * reconnection window. Gives up quietly if the tab lets go of the room meanwhile.
+   */
+  async function recover(dropped: GameRoom): Promise<void> {
+    const url = serverUrl;
+    if (url === null) {
+      connectionLost.value = true;
+      return;
+    }
+    const joinedAs = nickname.value ?? '';
+    reconnecting.value = true;
+    for (const delay of RECONNECT_DELAYS_MILLISECONDS) {
+      await wait(delay);
+      if (room.value !== dropped) return;
+      try {
+        const back = await reconnectGame(url, dropped.reconnectionToken);
+        if (room.value !== dropped) {
+          void back.leave();
+          return;
+        }
+        adoptRoom(back, joinedAs, url);
+        return;
+      } catch {
+        // Not back yet: the next delay, or giving up.
+      }
+    }
+    if (room.value !== dropped) return;
+    reconnecting.value = false;
+    connectionLost.value = true;
+    forgetRoomReconnection(dropped.roomId);
+  }
+
+  /**
+   * Comes back into a room this tab was in before a reload, as the same player.
+   *
+   * @param targetRoomId - the room the page is for
+   * @param gameServerUrl - the server it is on
+   * @returns whether the tab is back in the room; `false` when it kept nothing for it or
+   * the server no longer holds the seat (then the tab forgets it)
+   */
+  async function resume(targetRoomId: string, gameServerUrl: string): Promise<boolean> {
+    const kept = readRoomReconnection(targetRoomId);
+    if (kept === null) return false;
+    try {
+      const back = await reconnectGame(gameServerUrl, kept.token);
+      adoptRoom(back, kept.nickname, gameServerUrl);
+      return true;
+    } catch {
+      forgetRoomReconnection(targetRoomId);
+      return false;
+    }
+  }
+
+  /** Leaves the room and forgets it, here and in this tab's storage. Does nothing when there is none. */
   async function leave(): Promise<void> {
     const held = room.value;
     room.value = null;
     nickname.value = null;
     resetRoomState();
-    if (held !== null) await held.leave();
+    if (held !== null) {
+      forgetRoomReconnection(held.roomId);
+      await held.leave();
+    }
   }
 
   /** The host asks to begin the game. */
@@ -334,7 +427,9 @@ export const useGameStore = defineStore('game', () => {
     reveal,
     standings,
     connectionLost,
+    reconnecting,
     adoptRoom,
+    resume,
     leave,
     start,
     acknowledgeThumbnail,

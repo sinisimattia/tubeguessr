@@ -1,12 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { GuessVisibility, RoomPhase } from '@tubeguessr/core/games/enums';
 import { makePlaylistVideoJSON } from '@tubeguessr/core/playlists/testing';
 import { GUESS_ANSWER_TIMEOUT_MILLISECONDS, useGameStore } from '~/stores/game';
+import { GameServerRefusal } from '~/fetchers/GameServerRefusal';
+import { readRoomReconnection, saveRoomReconnection } from '~/utils/roomReconnection';
 import { fakeGameRoom } from '~/test/fakeGameRoom';
 import type { FakeGameRoom } from '~/test/fakeGameRoom';
-import { GameClientMessage, GameServerMessage, GuessRejectionReason } from '~/types';
+import {
+  GameClientMessage,
+  GameRefusalReason,
+  GameServerMessage,
+  GuessRejectionReason,
+} from '~/types';
 import type { RoundRevealPayload } from '~/types';
+
+const fetchers = vi.hoisted(() => ({ reconnectGame: vi.fn() }));
+
+// Only reconnecting is faked; listening and sending run for real against the fake room.
+vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/fetchers/game.fetchers')>()),
+  ...fetchers,
+}));
+
+const SERVER_URL = 'ws://game.test';
 
 const SELF = 'session-self';
 const OTHER = 'session-other';
@@ -53,6 +70,111 @@ function revealMessage(): RoundRevealPayload {
 describe('game store', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    sessionStorage.clear();
+    fetchers.reconnectGame.mockReset();
+  });
+
+  describe('reconnecting', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const unavailable = () => new GameServerRefusal(GameRefusalReason.Unavailable);
+
+    it('keeps what this tab needs to come back, and forgets it on leaving', async () => {
+      const store = useGameStore();
+      const { room } = fakeGameRoom('room-1', SELF);
+
+      store.adoptRoom(room, 'Ada', SERVER_URL);
+      expect(readRoomReconnection('room-1'))
+        .toEqual({ token: room.reconnectionToken, nickname: 'Ada' });
+
+      await store.leave();
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
+    it('comes back into the room as the same player when the connection drops', async () => {
+      const store = useGameStore();
+      const dropped = fakeGameRoom('room-1', SELF);
+      const back = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockResolvedValue(back.room);
+      store.adoptRoom(dropped.room, 'Ada', SERVER_URL);
+
+      dropped.drop();
+      expect(store.reconnecting).toBe(true);
+      expect(store.connectionLost).toBe(false);
+      await vi.waitFor(() => expect(store.room).toBe(back.room));
+
+      expect(fetchers.reconnectGame)
+        .toHaveBeenCalledWith(SERVER_URL, dropped.room.reconnectionToken);
+      expect(store.reconnecting).toBe(false);
+      expect(store.connectionLost).toBe(false);
+      expect(store.nickname).toBe('Ada');
+      expect(back.registeredTypes().sort()).toEqual(Object.values(GameServerMessage).sort());
+    });
+
+    it('keeps trying for a while, then gives up and forgets the room', async () => {
+      vi.useFakeTimers();
+      const store = useGameStore();
+      const dropped = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockRejectedValue(unavailable());
+      store.adoptRoom(dropped.room, 'Ada', SERVER_URL);
+
+      dropped.drop();
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(fetchers.reconnectGame.mock.calls.length).toBeGreaterThan(1);
+      expect(store.reconnecting).toBe(false);
+      expect(store.connectionLost).toBe(true);
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
+    it('stops trying once the player leaves', async () => {
+      vi.useFakeTimers();
+      const store = useGameStore();
+      const dropped = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockRejectedValue(unavailable());
+      store.adoptRoom(dropped.room, 'Ada', SERVER_URL);
+
+      dropped.drop();
+      await vi.advanceTimersByTimeAsync(0);
+      await store.leave();
+      const attempts = fetchers.reconnectGame.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(fetchers.reconnectGame.mock.calls.length).toBe(attempts);
+      expect(store.reconnecting).toBe(false);
+      expect(store.connectionLost).toBe(false);
+    });
+
+    it('resumes a room this tab was in before a reload', async () => {
+      const store = useGameStore();
+      const back = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockResolvedValue(back.room);
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Ada' });
+
+      await expect(store.resume('room-1', SERVER_URL)).resolves.toBe(true);
+
+      expect(fetchers.reconnectGame).toHaveBeenCalledWith(SERVER_URL, 'room-1:saved');
+      expect(store.room).toBe(back.room);
+      expect(store.nickname).toBe('Ada');
+    });
+
+    it('resumes nothing when this tab kept nothing for the room', async () => {
+      await expect(useGameStore().resume('room-1', SERVER_URL)).resolves.toBe(false);
+
+      expect(fetchers.reconnectGame).not.toHaveBeenCalled();
+    });
+
+    it('forgets a room it can no longer resume', async () => {
+      fetchers.reconnectGame.mockRejectedValue(unavailable());
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Ada' });
+
+      await expect(useGameStore().resume('room-1', SERVER_URL)).resolves.toBe(false);
+
+      expect(useGameStore().room).toBeNull();
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
   });
 
   describe('holding the room', () => {

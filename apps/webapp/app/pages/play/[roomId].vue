@@ -15,7 +15,8 @@ import { buildRevealRows } from '~/utils/buildRevealRows';
  * SSR payload.
  *
  * **One connection per tab.** A host arrives from `/play/new` with the room already open in
- * the store and uses it; anyone arriving by link is asked for a nickname and joins. The room
+ * the store and uses it; a tab that was in the room before a reload comes back in as the
+ * same player; anyone else arriving by link is asked for a nickname and joins. The room
  * is left when the page goes away, so a closed tab or a navigation elsewhere stops counting
  * as a player.
  *
@@ -28,6 +29,7 @@ const {
   pending,
   refusal,
   join: joinRoom,
+  resume,
   isInRoom,
   sessionId,
   phase,
@@ -45,6 +47,7 @@ const {
   reveal,
   standings,
   connectionLost,
+  reconnecting,
   startGame,
   acknowledgeThumbnail,
   lockIn,
@@ -62,6 +65,14 @@ const requestUrl = useRequestURL();
 const inviteLink = computed(() => `${requestUrl.origin}/play/${roomId.value}`);
 
 const nicknameInput = ref('');
+
+/** Whether the page is still finding out if this tab can come back into the room. */
+const resuming = ref(true);
+
+onMounted(async () => {
+  if (!isJoined.value) await resume(roomId.value);
+  resuming.value = false;
+});
 
 async function join(): Promise<void> {
   const nickname = nicknameInput.value.trim();
@@ -121,7 +132,9 @@ onBeforeUnmount(() => {
             <AppSpinner />
           </template>
 
-          <AppStack v-if="!isJoined" as="form" gap="md" @submit.prevent="join">
+          <AppSpinner v-if="resuming && !isJoined" />
+
+          <AppStack v-else-if="!isJoined" as="form" gap="md" @submit.prevent="join">
             <AppText size="base" color="muted">{{ t('game.room.joinPrompt') }}</AppText>
             <AppAlert v-if="refusal !== null" variant="error">
               {{ t(`game.errors.${refusal}`) }}
@@ -145,6 +158,9 @@ onBeforeUnmount(() => {
           </AppStack>
 
           <AppStack v-else gap="xl">
+            <AppAlert v-if="reconnecting" variant="info">
+              {{ t('game.room.reconnecting') }}
+            </AppAlert>
             <AppAlert v-if="importFailure !== null" variant="warning">
               {{ t(`game.playlistErrors.${importFailure}`) }}
             </AppAlert>

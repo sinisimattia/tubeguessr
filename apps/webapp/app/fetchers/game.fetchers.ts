@@ -94,6 +94,27 @@ export async function joinGame(
   }
 }
 
+/**
+ * Comes back into a room as the same player, after the connection dropped or the page was
+ * reloaded. The server keeps the seat, score and host role for its reconnection window.
+ *
+ * @param serverUrl - the game server's WebSocket origin (`runtimeConfig.public.gameServerUrl`)
+ * @param reconnectionToken - the token the room handed out when it was joined
+ * @returns the live connection, back in the room under the same session
+ * @throws {GameServerRefusal} when the window has closed, the room is gone, or the server
+ * cannot be reached
+ */
+export async function reconnectGame(
+  serverUrl: string,
+  reconnectionToken: string,
+): Promise<GameRoom> {
+  try {
+    return await new Client(serverUrl).reconnect(reconnectionToken);
+  } catch (error) {
+    throw refusalOf(error);
+  }
+}
+
 /** One player as the decoded schema holds them. Fields may be missing before the first sync. */
 interface DecodedPlayer {
   nickname?: string;
@@ -181,7 +202,7 @@ export function listenToRoom(room: GameRoom, listener: GameRoomListener): void {
     listener.gameFinished(message);
   });
   room.onStateChange((state: DecodedRoomState) => listener.snapshot(snapshotOf(state)));
-  room.onLeave(() => listener.left());
+  room.onLeave((code: number) => listener.left(code));
 }
 
 /**

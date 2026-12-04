@@ -28,6 +28,7 @@ export type {
   GuessPick,
   RevealRow,
   RoomPlayer,
+  RoomReconnection,
   RoomPlayerRow,
   RoomSettings,
 } from './room';

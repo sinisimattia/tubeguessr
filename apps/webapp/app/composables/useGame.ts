@@ -45,6 +45,14 @@ export interface UseGame {
    */
   readonly join: (roomId: string, nickname: string) => Promise<string | null>;
   /**
+   * Comes back into a room this tab was in before a reload, as the same player. Pending
+   * while it tries; a failure is not a refusal, the page simply asks for a nickname.
+   *
+   * @param roomId - the room's id
+   * @returns whether the tab is back in the room
+   */
+  readonly resume: (roomId: string) => Promise<boolean>;
+  /**
    * Whether this tab already holds a connection to a room.
    *
    * @param roomId - the room's id
@@ -81,8 +89,10 @@ export interface UseGame {
   readonly reveal: ComputedRef<RoundRevealPayload | null>;
   /** The final standings once the game is over, or `null`. */
   readonly standings: ComputedRef<Standing[] | null>;
-  /** Whether the connection closed without this tab leaving. */
+  /** Whether the connection closed without this tab leaving, and could not be recovered. */
   readonly connectionLost: ComputedRef<boolean>;
+  /** Whether the connection dropped and the tab is trying to get back into the room. */
+  readonly reconnecting: ComputedRef<boolean>;
   /** The host begins the game. */
   readonly startGame: () => void;
   /**
@@ -138,7 +148,7 @@ export function useGame(): UseGame {
     refusal.value = null;
     try {
       const room = await open();
-      store.adoptRoom(room, nickname);
+      store.adoptRoom(room, nickname, serverUrl());
       return room.roomId;
     } catch (error) {
       refusal.value = error instanceof GameServerRefusal
@@ -159,6 +169,15 @@ export function useGame(): UseGame {
       attempt(() => createGame(serverUrl(), importId, settings, nickname), nickname)
     ),
     join: (roomId, nickname) => attempt(() => joinGame(serverUrl(), roomId, nickname), nickname),
+    resume: async (roomId) => {
+      if (pending.value) return false;
+      pending.value = true;
+      try {
+        return await store.resume(roomId, serverUrl());
+      } finally {
+        pending.value = false;
+      }
+    },
     isInRoom: (roomId) => store.roomId === roomId,
     sessionId: computed(() => store.sessionId),
     phase: computed(() => store.phase),
@@ -176,6 +195,7 @@ export function useGame(): UseGame {
     reveal: computed(() => store.reveal),
     standings: computed(() => store.standings),
     connectionLost: computed(() => store.connectionLost),
+    reconnecting: computed(() => store.reconnecting),
     startGame: () => store.start(),
     acknowledgeThumbnail: (roundIndex) => store.acknowledgeThumbnail(roundIndex),
     lockIn: (pick) => store.guess(pick),

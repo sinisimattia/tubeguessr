@@ -10,13 +10,18 @@ import { stubBackend } from '~/services/__tests__/stubBackend';
 import { useAuthStore } from '~/stores/auth';
 import { useGameStore } from '~/stores/game';
 import { fakeGameRoom } from '~/test/fakeGameRoom';
+import { readRoomReconnection, saveRoomReconnection } from '~/utils/roomReconnection';
 import type { FakeGameRoom } from '~/test/fakeGameRoom';
 import type { YouTubeIframeApi } from '~/types';
 import { GameClientMessage, GameRefusalReason, GameServerMessage } from '~/types';
 import RoomPage from '../play/[roomId].vue';
 
-const fetchers = vi.hoisted(() => ({ createGame: vi.fn(), joinGame: vi.fn() }));
-// Only the two calls that open a connection are faked; listening and sending run for real
+const fetchers = vi.hoisted(() => ({
+  createGame: vi.fn(),
+  joinGame: vi.fn(),
+  reconnectGame: vi.fn(),
+}));
+// Only the calls that open a connection are faked; listening and sending run for real
 // against the fake room.
 vi.mock('~/fetchers/game.fetchers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/fetchers/game.fetchers')>()),
@@ -60,6 +65,13 @@ describe('play/[roomId].vue', () => {
     return mount(RoomPage, { global: mountOptions() });
   }
 
+  /** Mounts the page and lets it find out whether this tab can come back into the room. */
+  async function mountSettled() {
+    const wrapper = mountPage();
+    await flushPromises();
+    return wrapper;
+  }
+
   beforeEach(async () => {
     stubAutoImports();
     vi.stubGlobal('Image', LoadingImage);
@@ -82,6 +94,8 @@ describe('play/[roomId].vue', () => {
     importId = importer.playlistImport.value?.id ?? '';
     route.params = { roomId: 'room-1' };
     fetchers.joinGame.mockReset();
+    fetchers.reconnectGame.mockReset();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -97,10 +111,37 @@ describe('play/[roomId].vue', () => {
   });
 
   describe('arriving by link', () => {
+    it('comes back into the room as the same player after a reload, without asking again', async () => {
+      const back = fakeGameRoom('room-1', SELF);
+      fetchers.reconnectGame.mockResolvedValue(back.room);
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Grace' });
+
+      const wrapper = await mountSettled();
+      back.changeState(() => undefined);
+      await flushPromises();
+
+      expect(fetchers.reconnectGame).toHaveBeenCalledWith('ws://game.test', 'room-1:saved');
+      expect(fetchers.joinGame).not.toHaveBeenCalled();
+      expect(wrapper.find('#room-nickname').exists()).toBe(false);
+      expect(wrapper.text()).toContain('game.lobby.title');
+    });
+
+    it('asks for a nickname when the seat it kept is gone', async () => {
+      fetchers.reconnectGame
+        .mockRejectedValue(new GameServerRefusal(GameRefusalReason.Unavailable));
+      saveRoomReconnection('room-1', { token: 'room-1:saved', nickname: 'Grace' });
+
+      const wrapper = await mountSettled();
+
+      expect(wrapper.find('#room-nickname').exists()).toBe(true);
+      expect(wrapper.text()).not.toContain('game.errors.');
+      expect(readRoomReconnection('room-1')).toBeNull();
+    });
+
     it('asks for a nickname and joins the room under it', async () => {
       const fake = fakeGameRoom('room-1', SELF);
       fetchers.joinGame.mockResolvedValue(fake.room);
-      const wrapper = mountPage();
+      const wrapper = await mountSettled();
       expect(wrapper.find('#room-nickname').exists()).toBe(true);
 
       await wrapper.find('#room-nickname').setValue('Grace');
@@ -116,7 +157,7 @@ describe('play/[roomId].vue', () => {
 
     it('says why the room refused, for a full room', async () => {
       fetchers.joinGame.mockRejectedValue(new GameServerRefusal(GameRefusalReason.RoomFull));
-      const wrapper = mountPage();
+      const wrapper = await mountSettled();
 
       await wrapper.find('#room-nickname').setValue('Grace');
       await wrapper.find('form').trigger('submit');
@@ -127,13 +168,26 @@ describe('play/[roomId].vue', () => {
     });
 
     it('does not send a blank nickname', async () => {
-      const wrapper = mountPage();
+      const wrapper = await mountSettled();
 
       await wrapper.find('#room-nickname').setValue('   ');
       await wrapper.find('form').trigger('submit');
 
       expect(fetchers.joinGame).not.toHaveBeenCalled();
     });
+  });
+
+  it('says it is getting the player back in while a dropped connection is recovered', async () => {
+    fetchers.reconnectGame.mockReturnValue(new Promise(() => undefined));
+    const fake = fakeGameRoom('room-1', SELF);
+    useGameStore().adoptRoom(fake.room, 'Ada', 'ws://game.test');
+    const wrapper = await mountSettled();
+
+    fake.drop();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('game.room.reconnecting');
+    expect(wrapper.text()).not.toContain('game.room.connectionLost');
   });
 
   it('uses the connection the store already holds rather than joining again', async () => {

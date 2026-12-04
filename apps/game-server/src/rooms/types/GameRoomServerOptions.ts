@@ -11,4 +11,6 @@ export interface GameRoomServerOptions {
   playlistImportSource: IPlaylistImportSource;
   /** Where the room draws the chance that picks its rounds. */
   randomSource: IRandomSource;
+  /** How long a player whose connection dropped may come back as themselves, in seconds. */
+  reconnectionWindowSeconds: number;
 }
