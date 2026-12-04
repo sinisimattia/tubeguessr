@@ -201,6 +201,8 @@ The tech stack is intentionally **not** decided in this document. The approaches
    - **Fail:** the title or channel shows during normal, untouched playback.
    - **Per mode:** a failure in one mode (e.g. the micro-loop) removes or reworks only that mode, not the whole round design.
    - **Planning:** plan Phase 0 and Phase 1 in detail. Later phases are planned once the spike passes.
+
+   > **Phase 0 findings (2026-12-04): FAIL, round design back for discussion.** In Chromium (the Claude app's browser pane), the official embed shows the title, channel and "More videos" for about 4 s every time playback starts **and every time it seeks or reloads**, with the mouse off the player and at the smallest allowed size. This breaks the plain clip start, the micro-loop and both scrubbing modes. Still to confirm in real Chrome and Safari. Details: `spikes/player-test/RESULTS.md`.
 1. **Private rooms.** Shareable link, guest nicknames, pasted YouTube playlist link, all game settings in §5.5, both modes, fairness rules, live / end-of-round reveal, scoring, normal rooms up to ~20 players. Streamer mode (§5.7) can follow at the end of this phase or in Phase 2.
 2. **Official playlists and modes.** Curated playlists, official presets, the 30-day refresh job, the channel-catalogues switch.
 3. **Accounts and community.** Sign-up; creating, saving and publishing playlists (≥30 videos); favourites; reports; friends; stats.

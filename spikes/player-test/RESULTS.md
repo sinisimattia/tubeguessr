@@ -1,0 +1,35 @@
+# Phase 0 — Player spike results
+
+## Verdict (partial — stopped early on a FAIL, per design doc §8)
+
+| Item | Result | Evidence |
+|---|---|---|
+| Clip start (plain) | **FAIL** (Chromium) | Title, channel name and avatar, "More videos", share button and YouTube logo are visible for **~4 s after PLAYING**, with the mouse off the player. Gone by ~6 s. |
+| Micro-loop | **FAIL** (Chromium) | Every loop seek causes ~300 ms of `BUFFERING` and re-shows the title overlay, so it stays up continuously. |
+| Limited / free scrub | **FAIL** (Chromium) | A single `seekTo` re-shows the full title overlay for ~3–5 s. |
+| Seek by reload (`loadVideoById` with `startSeconds`) | **FAIL** (Chromium) | Same overlay as a seek. |
+| Smaller player (356×200, near the 200 px minimum) | **FAIL** (Chromium) | Overlay still shown, title truncated but readable. |
+| End guard, hover, pause, background tab, sound without a fresh click, Firefox/Safari, mobile | **Not run** | Stopped once the core round failed; these only matter if the round design survives. |
+
+**Conclusion:** with the official embed and our required settings (`controls=0`, muted, autoplay), YouTube shows the title and channel for several seconds **every time playback starts or jumps**. That is "visible during normal, untouched playback", the design doc's FAIL threshold. It hits the core round, not just one mode, so per §8 the round design goes back for discussion before anything else is built.
+
+## Environment
+
+- Claude desktop app's built-in browser pane (Chromium-based), macOS, normal network, 2026-12-04.
+- Player settings: `autoplay:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, mute:1`.
+- Test video: `aqz-KE-bpKQ` (Big Buck Bunny, Blender Foundation, 635 s), start 60 s.
+- The mouse pointer was over the page's buttons, below the player, never over it.
+
+## Caveat to check
+
+The built-in pane is Chromium inside Electron, not desktop Chrome. Before re-designing, confirm in real Chrome (and ideally Safari) with a screen recording. Run `python3 -m http.server 8765 --directory spikes/player-test`, open `http://localhost:8765`, press **Load**, and keep the mouse away from the player.
+
+## Raw timings (Chromium)
+
+| Run | load→PLAYING | Title visible after PLAYING |
+|---|---|---|
+| plain #1 | 926 ms | not captured at start; gone at ~4 s |
+| plain #2 | 587 ms | visible at 1, 2, 3, 4 s; gone by 6 s |
+| plain, 356×200 | 4,090 ms | visible at ~0.5 s and ~2.5 s |
+| micro-loop (1 s) | 847 ms | visible continuously; `BUFFERING` ~300 ms on each of 24 seeks |
+| limited scrub, one seek 60→72 s | — | visible immediately and at ~3 s; gone by ~8 s |
