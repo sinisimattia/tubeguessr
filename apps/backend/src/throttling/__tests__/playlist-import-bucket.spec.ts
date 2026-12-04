@@ -18,8 +18,7 @@ describe('the playlistImport bucket', () => {
     expect(bucket).toEqual({ limit: 3, ttl: 1000, blockDuration: 1000 });
   });
 
-  it('counts against the same subject as sign-in', () => {
-    expect(BUCKET_SUBJECT.playlistImport).toBe(ThrottleSubject.ADDRESS);
-    expect(BUCKET_SUBJECT.playlistImport).toBe(BUCKET_SUBJECT.credential);
+  it('counts against the client address', () => {
+    expect(BUCKET_SUBJECT.playlistImport).toBe(ThrottleSubject.CLIENT_ADDRESS);
   });
 });

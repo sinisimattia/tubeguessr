@@ -23,6 +23,24 @@ export enum ThrottleSubject {
   ADDRESS = 'ADDRESS',
   /** The single-use credential a reset presents. */
   RESET_CREDENTIAL = 'RESET_CREDENTIAL',
+  /**
+   * The address of the client making the request, as Express reports it
+   * (`req.ip`, which honours `trust proxy` and is the value `clientContextOf`
+   * records).
+   *
+   * **This is allowed although `auth/client-context.ts` says that address is
+   * never trusted for a decision, and the two do not conflict.** That rule is
+   * about authentication and authorization: nothing here lets an address grant,
+   * widen or deny access to an account. This subject is abuse damping on an
+   * anonymous route that spends a shared resource (YouTube Data API quota). A
+   * client that rotates addresses, or one behind a proxy that is not configured
+   * as trusted and so shares its address with everybody, can get past or
+   * exhaust the budget. The worst case is that the quota runs out, the catalog
+   * then answers BadGateway (`errors.youtube.unavailable`), and no account is
+   * put at risk. Do not use it for a route that guards a credential: that is
+   * what the per-account and per-attempt subjects above are for.
+   */
+  CLIENT_ADDRESS = 'CLIENT_ADDRESS',
 }
 
 /**
@@ -89,16 +107,11 @@ export const BUCKET_SUBJECT: Record<ThrottleBucket, ThrottleSubject> = {
   // caller trying a different credential each time is a different subject every
   // time and is bounded by the credential's entropy rather than by this budget.
   'reset-credential': ThrottleSubject.RESET_CREDENTIAL,
-  // The guard never keys on the network address (see `ForgeThrottlerGuard`), so
-  // an anonymous route has no client identity to count against; this one takes
-  // the subject sign-in uses. `POST /playlist-imports` carries no `email`, so
-  // every request reads as `ForgeThrottlerGuard.MALFORMED` and the budget is ONE
-  // counter shared by every caller of the deployment, not one per client. That
-  // bounds what an anonymous caller can spend of the YouTube Data API quota and
-  // is also why it is a deployment-wide ceiling and not a fairness limit. Moving
-  // it to a real per-client subject needs a trustworthy network identity, which
-  // this deployment does not have.
-  playlistImport: ThrottleSubject.ADDRESS,
+  // Per client address, which is the one place this table counts one: see
+  // `ThrottleSubject.CLIENT_ADDRESS` for why that is acceptable here and not
+  // for the credential buckets. `POST /playlist-imports` carries no email, so
+  // `ADDRESS` would put every caller in one shared counter.
+  playlistImport: ThrottleSubject.CLIENT_ADDRESS,
 };
 
 /** How generously a bucket is spent. */

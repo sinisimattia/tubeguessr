@@ -11,7 +11,7 @@ import { BUCKET_SUBJECT, ThrottleSubject } from './throttling.config';
  * The framework's throttler, adapted where the library publishes a seam and
  * replaced nowhere.
  *
- * ## The subject is never the network address
+ * ## The subject is not the network address, except where it is deliberately
  *
  * The library's own tracker is the request's address. This application cannot
  * use it. Nothing configures a trusted proxy, and `auth/client-context.ts`
@@ -23,6 +23,9 @@ import { BUCKET_SUBJECT, ThrottleSubject } from './throttling.config';
  * somebody else's account.
  *
  * What is counted instead is something the server minted or the attack targets.
+ * The one exception is {@link ThrottleSubject.CLIENT_ADDRESS}, for anonymous routes
+ * that spend a shared resource rather than guard a credential; its own TSDoc says
+ * why that is not the decision this paragraph forbids.
  *
  * ## What these budgets do not cover
  *
@@ -165,6 +168,13 @@ export class ForgeThrottlerGuard extends ThrottlerGuard {
         return credential === null
           ? ForgeThrottlerGuard.MALFORMED
           : `reset:${credential}`;
+      }
+      case ThrottleSubject.CLIENT_ADDRESS: {
+        // Express's own `req.ip`, as `clientContextOf` reads it. Not
+        // `X-Forwarded-For` read by hand: honouring a forwarded header is the
+        // `trust proxy` setting's decision, not this guard's.
+        const address = text(request['ip']);
+        return address === null ? ForgeThrottlerGuard.MALFORMED : `client:${address}`;
       }
       default:
         return assertNever(subject);
