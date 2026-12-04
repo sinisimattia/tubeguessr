@@ -21,7 +21,7 @@
 - Test video: `aqz-KE-bpKQ` (Big Buck Bunny, Blender Foundation, 635 s), start 60 s.
 - The mouse pointer was over the page's buttons, below the player, never over it.
 
-## Caveat to check
+## Caveat to check — RESOLVED: user confirmed the overlay in desktop Chrome on 2026-12-04
 
 The built-in pane is Chromium inside Electron, not desktop Chrome. Before re-designing, confirm in real Chrome (and ideally Safari) with a screen recording. Run `python3 -m http.server 8765 --directory spikes/player-test`, open `http://localhost:8765`, press **Load**, and keep the mouse away from the player.
 
