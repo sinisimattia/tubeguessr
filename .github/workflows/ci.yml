@@ -54,6 +54,9 @@ jobs:
       POSTGRES_USER: ci
       POSTGRES_PASSWORD: ci-only-placeholder  # sanitize:allow — a placeholder for the disposable database this job starts and tears down, never a deployment credential
       POSTGRES_DB: ci
+      # compose.prod.yaml requires these (`:?`); interpolation fails every compose command without them.
+      JWT_SECRET: ci-only-placeholder-not-a-real-secret-0123456789  # sanitize:allow — signs tokens only inside this disposable stack
+      YOUTUBE_API_KEY: ci-only-placeholder  # sanitize:allow — only sent to YouTube on an import, which this smoke test never makes
     steps:
       - uses: actions/checkout@v7
       - name: Build production images
