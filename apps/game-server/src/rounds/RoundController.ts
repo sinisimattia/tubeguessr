@@ -226,7 +226,7 @@ export class RoundController {
     this.state.lockedInCount = this.guessesBySessionId.size;
     if (this.settings.guessVisibility === GuessVisibility.Live) {
       if (this.settings.streamerMode) {
-        this.announceStreamerLockIn(sessionId);
+        this.announceStreamerLockIn();
       } else {
         this.announceLiveLockIn(sessionId, guess);
       }
@@ -536,23 +536,23 @@ export class RoundController {
   }
 
   /**
-   * Streamer rooms, Live visibility: the viewer who just locked in gets the summary now;
-   * every locked-in viewer gets it at most once per interval, the last change included.
-   * The host never does: they cannot lock in, and the audience watches their screen.
+   * Streamer rooms, Live visibility: every locked-in viewer gets the summary at most once
+   * per interval. A lock-in after a quiet interval is sent to all of them at once; one inside
+   * the interval waits for its end, when everyone locked in by then (the newcomer included)
+   * gets the summary with every pick so far. The host never does: they cannot lock in, and
+   * the audience watches their screen.
    */
-  private announceStreamerLockIn(sessionId: string): void {
-    const now = this.clock.now();
+  private announceStreamerLockIn(): void {
     if (this.pickSummaryTimer !== null) {
-      this.messenger.send(sessionId, GameServerMessage.PickSummary, this.currentPickSummary());
       return;
     }
+    const now = this.clock.now();
     const intervalPassed = this.pickSummarySentAt === null
       || now - this.pickSummarySentAt >= PICK_SUMMARY_INTERVAL_MS;
     if (intervalPassed) {
       this.sendPickSummaryToLockedIn();
       return;
     }
-    this.messenger.send(sessionId, GameServerMessage.PickSummary, this.currentPickSummary());
     this.pickSummaryTimer = this.clock.setTimeout(() => {
       this.pickSummaryTimer = null;
       if (!this.stopped && this.state.phase === RoomPhase.Round) {
@@ -577,7 +577,7 @@ export class RoundController {
   /** The round's picks so far, capped; the guesses map keeps lock-in order. */
   private currentPickSummary(): PickSummaryPayload {
     const viewerCount = [...this.state.players.values()]
-      .filter((player) => !player.spectator)
+      .filter((player) => !player.spectator && player.connected)
       .length;
     return summarizePicks([...this.guessesBySessionId.values()], viewerCount, PICK_SUMMARY_SIZE);
   }

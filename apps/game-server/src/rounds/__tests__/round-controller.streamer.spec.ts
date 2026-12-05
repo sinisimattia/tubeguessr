@@ -196,6 +196,28 @@ describe('RoundController in a streamer room', () => {
       expect(harness.state.lockedInCount).toBe(0);
     });
 
+    it('sends each locked-in viewer at most one pick summary per second', () => {
+      const harness = makeHarness({ guessVisibility: GuessVisibility.Live });
+      startWithTimer(harness);
+
+      guess(harness, 'ann', 'video-1');
+      expect(sentTo(harness, 'ann', GameServerMessage.PickSummary)).toHaveLength(1);
+
+      // Ben locks in inside Ann's window: nobody is sent anything until it closes, and then
+      // both are, once, with both picks.
+      harness.clock.advance(100);
+      guess(harness, 'ben', 'video-2');
+      expect(sentTo(harness, 'ann', GameServerMessage.PickSummary)).toHaveLength(1);
+      expect(sentTo(harness, 'ben', GameServerMessage.PickSummary)).toHaveLength(0);
+
+      harness.clock.advance(900);
+      const annSummaries = sentTo<PickSummaryPayload>(harness, 'ann', GameServerMessage.PickSummary);
+      const benSummaries = sentTo<PickSummaryPayload>(harness, 'ben', GameServerMessage.PickSummary);
+      expect(annSummaries).toHaveLength(2);
+      expect(benSummaries).toHaveLength(1);
+      expect(benSummaries[0].lockedInCount).toBe(2);
+    });
+
     it('in End of round visibility, sends no pick summary at all', () => {
       const harness = makeHarness({ guessVisibility: GuessVisibility.EndOfRound });
       startWithTimer(harness);

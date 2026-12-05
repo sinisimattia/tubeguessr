@@ -235,6 +235,20 @@ describe('GameRoom in streamer mode', () => {
     });
   });
 
+  it('counts only connected viewers, so "N of M locked in" never waits on someone away', async () => {
+    const room = await createRoom();
+    await join(room, 'Streamer');
+    const ann = await join(room, 'Ann');
+    await join(room, 'Ben');
+    expect(room.state.viewerCount).toBe(2);
+
+    const token = await drop(room, ann);
+    expect(room.state.viewerCount).toBe(1);
+
+    await reconnect(token);
+    await waitFor(() => room.state.viewerCount === 2, 'the returning viewer to be counted');
+  });
+
   describe('kick', () => {
     it('removes the viewer at once with 4601, bars their address, and lets other addresses in', async () => {
       const room = await createRoom();
@@ -257,6 +271,14 @@ describe('GameRoom in streamer mode', () => {
       );
       expect(again).toMatchObject({ code: BARRED, message: 'BarredFromRoomError' });
       expect(room.state.players.size).toBe(1);
+
+      // Refused at matchmaking, before a seat is reserved: the room never sees the join.
+      const onJoin = jest.spyOn(room, 'onJoin');
+      await expect(join(room, 'Ann third', '203.0.113.7')).rejects.toMatchObject({
+        message: 'BarredFromRoomError',
+      });
+      expect(onJoin).not.toHaveBeenCalled();
+      onJoin.mockRestore();
 
       const ben = await join(room, 'Ben', '198.51.100.4');
       expect(room.state.players.has(ben.client.sessionId)).toBe(true);
@@ -293,7 +315,7 @@ describe('GameRoom in streamer mode', () => {
       expect(ben.closeCodes).toEqual([]);
     });
 
-    it('stops a kicked viewer who had dropped from coming back', async () => {
+    it('stops a kicked viewer who had dropped from coming back, and frees the seat at once', async () => {
       const room = await createRoom();
       const host = await join(room, 'Streamer');
       const ann = await join(room, 'Ann');
@@ -302,12 +324,10 @@ describe('GameRoom in streamer mode', () => {
       host.client.send(GameClientMessage.Kick, { sessionId: ann.client.sessionId });
       await waitFor(() => !room.state.players.has(ann.client.sessionId), 'removal');
 
-      // The seat was still held for the window, so the socket opens, and is closed at once.
-      const back = await reconnect(token);
-      await waitFor(() => back.closeCodes.length > 0, 'the returning kicked viewer to be closed');
-      expect(back.closeCodes).toEqual([GameCloseCode.Kicked]);
-      expect(ofType(back.received, GameServerMessage.RoundStart)).toEqual([]);
+      // The held seat is given up with the kick, not at the end of the window.
+      await expect(colyseus.sdk.reconnect(token)).rejects.toBeDefined();
       expect(room.state.players.has(ann.client.sessionId)).toBe(false);
+      expect(room.state.viewerCount).toBe(0);
     });
   });
 

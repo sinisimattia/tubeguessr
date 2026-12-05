@@ -1,4 +1,5 @@
 import { Client, Room } from '@colyseus/core';
+import type { Deferred } from '@colyseus/core';
 import { StateView } from '@colyseus/schema';
 import { GameClientMessage, GameCloseCode, RoomPhase } from '@tubeguessr/core/games/enums';
 import { validateGameSettings } from '@tubeguessr/core/games/policies';
@@ -64,6 +65,8 @@ export class GameRoom extends Room<GameRoomState> {
 
   /** Streamer rooms: viewers the host removed, never given a seat back. */
   private readonly kickedSessionIds = new Set<string>();
+  /** Seats held open for dropped players, so a kick can give one up at once. */
+  private readonly pendingReconnections = new Map<string, Deferred<Client>>();
 
   /** Each seat's address key, kept so a viewer who has dropped can still be barred. */
   private readonly addressKeys = new Map<string, string>();
@@ -191,9 +194,12 @@ export class GameRoom extends Room<GameRoomState> {
     const isStreamerHost = this.streamerMode && sessionId === this.state.hostSessionId;
     if (!consented) {
       player.connected = false;
+      this.countViewers();
       this.roundController.handlePlayerDisconnected();
+      const reconnection = this.allowReconnection(client, this.reconnectionWindowSeconds);
+      this.pendingReconnections.set(sessionId, reconnection);
       try {
-        const reconnected = await this.allowReconnection(client, this.reconnectionWindowSeconds);
+        const reconnected = await reconnection;
         if (this.kickedSessionIds.has(sessionId)) {
           reconnected.leave(GameCloseCode.Kicked);
           return;
@@ -201,10 +207,17 @@ export class GameRoom extends Room<GameRoomState> {
         // A new connection needs its own view: the old one belonged to the old socket.
         reconnected.view = this.viewFor(sessionId);
         player.connected = true;
+        this.countViewers();
         this.roundController.handlePlayerReconnected(sessionId);
         return;
       } catch {
-        // The window closed, or the room is going away: the player is gone for good.
+        // The window closed, the host kicked them, or the room is going away: the player is
+        // gone for good.
+      } finally {
+        this.pendingReconnections.delete(sessionId);
+      }
+      if (this.kickedSessionIds.has(sessionId)) {
+        return;
       }
     }
     if (isStreamerHost) {
@@ -213,6 +226,17 @@ export class GameRoom extends Room<GameRoomState> {
       return;
     }
     this.removePlayer(sessionId);
+  }
+
+  /**
+   * Whether the host barred this address key by kicking a viewer from it. Matchmaking asks
+   * before it reserves a seat; `onJoin` asks again for a join that did not come through it.
+   *
+   * @param addressKey - the joining client's address key
+   * @returns `true` when the key is barred from this room
+   */
+  public isAddressBarred(addressKey: string): boolean {
+    return this.barredAddressKeys.has(addressKey);
   }
 
   /**
@@ -315,6 +339,8 @@ export class GameRoom extends Room<GameRoomState> {
     this.kickedSessionIds.add(targetSessionId);
     this.removePlayer(targetSessionId);
     this.clients.getById(targetSessionId)?.leave(GameCloseCode.Kicked);
+    // A viewer who had dropped holds a seat for the window: give it up now.
+    this.pendingReconnections.get(targetSessionId)?.reject(new Error('kicked'));
   }
 
   /**
@@ -344,10 +370,11 @@ export class GameRoom extends Room<GameRoomState> {
     }
   }
 
+  /** Viewers whose connection is open; one inside their reconnection window is not counted. */
   private countViewers(): void {
     let viewers = 0;
     for (const player of this.state.players.values()) {
-      if (!player.spectator) {
+      if (!player.spectator && player.connected) {
         viewers += 1;
       }
     }

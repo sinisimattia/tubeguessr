@@ -46,9 +46,11 @@ above hold, with these differences:
   host. No viewer ever becomes host.
 - **Each client sees only what is theirs.** The `players` map is filtered per client with a
   `StateView`: a viewer's state holds only their own seat, the host's holds every seat.
-  `viewerCount` and `lockedInCount` in the room state are shared by all.
+  `viewerCount` (viewers whose connection is open) and `lockedInCount` in the room state are
+  shared by all.
 - **Messages per viewer, never per room.** No `guess:locked`. In Live visibility, a viewer who
-  has locked in gets `pick:summary` (the five most-picked answers), at most once a second; the
+  has locked in gets `pick:summary` (the five most-picked answers), at most once a second
+  (a lock-in inside that second is included when it ends); the
   host never gets picks before the reveal, because the stream is public. Each client gets its
   own `viewer:reveal` and `viewer:finished` (top 10 plus its own row and rank) instead of
   `round:reveal` and `game:finished`.
@@ -56,8 +58,10 @@ above hold, with these differences:
 - **`start`** needs at least one connected viewer. **`skip`** (host, during a round) ends the
   round unscored and reveals it. **`kick`** `{ sessionId }` (host, on a viewer) closes that
   viewer's connection with `4601`, gives them no reconnection window, and bars their address
-  from the room: a later join from it is refused with `4403` `BarredFromRoomError`. The address
-  is read in the static `onAuth`, the same way room creation reads it, so a wrong
+  from the room: a later join from it is refused with `4403` `BarredFromRoomError`, at
+  matchmaking, before a seat is reserved. A viewer kicked while dropped loses the seat held for
+  them at once. The address is read in the static `onAuth`, the same way room creation reads
+  it, so a wrong
   `TRUST_PROXY` would bar everyone behind the proxy at once.
 - **When the host leaves on purpose**, or drops and is not back within the reconnection
   window, the room closes for everyone with `4602`. Until then the game goes on to the next

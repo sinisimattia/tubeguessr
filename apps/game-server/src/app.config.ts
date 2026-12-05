@@ -1,3 +1,4 @@
+import { matchMaker } from '@colyseus/core';
 import type { AuthContext } from '@colyseus/core';
 import config from '@colyseus/tools';
 import type { ConfigOptions } from '@colyseus/tools';
@@ -5,6 +6,7 @@ import type { IRandomSource } from '@tubeguessr/core/games/contracts';
 import { RoomCreationAdmission } from './admission/RoomCreationAdmission';
 import type { IPlaylistImportSource } from './playlists/IPlaylistImportSource';
 import { GameRoom } from './rooms/GameRoom';
+import { BarredFromRoomError } from './rooms/errors/BarredFromRoomError';
 import { toRoomRefusal } from './rooms/toRoomRefusal';
 import { MathRandomSource } from './rounds/MathRandomSource';
 import type { GameRoomAuth } from './rooms/types/GameRoomAuth';
@@ -18,6 +20,9 @@ const RECONNECTION_WINDOW_SECONDS = 20;
 
 /** Matches a matchmaking request that creates a room, as opposed to one that joins it. */
 const CREATE_ROUTE = /\/matchmake\/create\//;
+
+/** Matches a matchmaking request that joins a room by id, and captures the id. */
+const JOIN_BY_ID_ROUTE = /\/matchmake\/joinById\/([^/?]+)/;
 
 /**
  * Describes the game server: which rooms exist and what they are given.
@@ -71,7 +76,16 @@ export function createGameServerConfiguration(
           throw toRoomRefusal(error);
         }
       }
-      return { addressKey: roomCreation.addressKeyOf(context.req) };
+      const addressKey = roomCreation.addressKeyOf(context.req);
+      // A streamer room refuses a barred address here, before a seat is reserved for it.
+      const joinedRoomId = JOIN_BY_ID_ROUTE.exec(context.req.url ?? '')?.[1];
+      if (joinedRoomId !== undefined) {
+        const room = matchMaker.getLocalRoomById(joinedRoomId);
+        if (room instanceof GameRoom && room.isAddressBarred(addressKey)) {
+          throw toRoomRefusal(new BarredFromRoomError());
+        }
+      }
+      return { addressKey };
     }
   }
 
