@@ -79,7 +79,7 @@ export interface GameRoomSnapshot {
    * entry, and the host's holds every one.
    */
   players: RoomPlayer[];
-  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window; 0 in a normal room. */
+  /** Streamer rooms: how many viewers are connected (one inside their reconnection window is not); 0 in a normal room. */
   viewerCount: number;
   /** Streamer rooms: how many viewers have locked in this round; 0 in a normal room. */
   lockedInCount: number;

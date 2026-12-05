@@ -32,6 +32,7 @@ interface ConfigShape {
   routeRules?: Record<string, { ssr?: boolean; headers?: Record<string, string> }>;
   runtimeConfig?: { public?: { gameServerUrl?: string } };
   vite?: { optimizeDeps?: { include?: string[]; force?: boolean } };
+  hooks?: { 'imports:dirs'?: (dirs: string[]) => void };
 }
 
 /** The part of `libs/core/package.json` this spec reads. */
@@ -68,6 +69,24 @@ describe('nuxt.config.ts', () => {
     vi.resetModules();
     const module = await import('../../nuxt.config');
     config = module.default as unknown as ConfigShape;
+  });
+
+  it('does not auto-import app/types, whose index re-exports its siblings', () => {
+    // Scanned, every name in `app/types` was found twice (in its own file and in the
+    // index), and every build and Storybook run printed a "Duplicated imports" warning per
+    // name. Code imports its types from `~/types` by name, so nothing loses an import.
+    const dirs = [
+      '/project/apps/webapp/app/composables',
+      '/project/apps/webapp/app/utils',
+      '/project/apps/webapp/app/types',
+      '/project/apps/webapp/shared/types',
+    ];
+    config.hooks?.['imports:dirs']?.(dirs);
+    expect(dirs).toEqual([
+      '/project/apps/webapp/app/composables',
+      '/project/apps/webapp/app/utils',
+      '/project/apps/webapp/shared/types',
+    ]);
   });
 
   it('registers the store module the auth store needs', () => {

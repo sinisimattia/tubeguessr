@@ -63,8 +63,8 @@ test('a streamer hosts viewers, removes one, skips a round and closes the room',
 
     // Removing V2: confirmed, V2 is told, and the link no longer lets them in.
     await host.getByRole('button', { name: 'Remove V2' }).click();
-    // The confirmation's button; each row's own button is named "Remove <nickname>".
-    await host.getByRole('button', { name: 'Remove', exact: true }).click();
+    await host.getByRole('alertdialog', { name: 'Remove this viewer?' })
+      .getByRole('button', { name: 'Remove' }).click();
     await expect(removed.getByText('You were removed by the host.')).toBeVisible();
     await expect(host.locator('[data-viewer-row]')).toHaveCount(1);
     await removed.goto(roomLink);

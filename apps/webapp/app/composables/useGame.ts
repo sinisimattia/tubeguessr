@@ -99,7 +99,7 @@ export interface UseGame {
   readonly reconnecting: ComputedRef<boolean>;
   /** Whether the room is a streamer room. */
   readonly isStreamerRoom: ComputedRef<boolean>;
-  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window. */
+  /** Streamer rooms: how many viewers are connected (one inside their reconnection window is not). */
   readonly viewerCount: ComputedRef<number>;
   /** Streamer rooms: how many viewers have locked in this round. */
   readonly lockedInCount: ComputedRef<number>;

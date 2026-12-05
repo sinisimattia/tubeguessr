@@ -231,7 +231,7 @@ export const useGameStore = defineStore('game', () => {
   /** The settings the room mirrors, or `null` before the state arrives. */
   const settings = computed<RoomSettings | null>(() => snapshot.value?.settings ?? null);
 
-  /** Streamer rooms: how many viewers hold a seat, counting any inside their reconnection window; 0 in a normal room. */
+  /** Streamer rooms: how many viewers are connected (one inside their reconnection window is not); 0 in a normal room. */
   const viewerCount = computed<number>(() => snapshot.value?.viewerCount ?? 0);
 
   /** Streamer rooms: how many viewers have locked in this round; 0 in a normal room. */
