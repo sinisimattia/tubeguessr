@@ -10,11 +10,22 @@ Status is as of 2026-12-04.
 
 ## Hosting decides these
 
-- **Build the production images once before the first deploy.** `npm run prod:build` (or the
-  host's own build of `compose.prod.yaml`). On 2026-12-05 every app's production build was
-  compiled and booted on the host, and the whole e2e suite passed against it, but the images
-  themselves could not be built on the development machine: its Docker disk was full of other
-  projects' data. A build is what proves the Dockerfiles' `COPY` lines still match the apps.
+- **Build and boot the production images on the deploy host, first thing.** On 2026-12-05
+  every app's production build was compiled and booted outside Docker, and the whole e2e suite
+  passed against it, but the images themselves could not be built on the development machine:
+  its Docker disk was full of other projects' data. Building them is what proves the
+  Dockerfiles' `COPY` lines still match the apps. On the deploy host, with the production
+  `.env` filled in (every `${…:?}` in `compose.prod.yaml`):
+
+  ```bash
+  docker compose -f compose.prod.yaml up --build -d --wait
+  curl -f http://localhost:3000/health/ready
+  curl -f http://localhost:2567/health
+  curl -f http://localhost:3001/
+  ```
+
+  `--wait` returns only once every service's healthcheck passes; the migrations run first, in
+  their own one-shot service. A failure here is a deploy blocker, not a warning.
 
 - **`TRUST_PROXY`, for the backend and the game server.** `compose.prod.yaml` publishes the
   webapp, backend and game server ports directly, with no reverse proxy, and for that layout
