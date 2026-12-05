@@ -10,6 +10,12 @@ Status is as of 2026-12-04.
 
 ## Hosting decides these
 
+- **Build the production images once before the first deploy.** `npm run prod:build` (or the
+  host's own build of `compose.prod.yaml`). On 2026-12-05 every app's production build was
+  compiled and booted on the host, and the whole e2e suite passed against it, but the images
+  themselves could not be built on the development machine: its Docker disk was full of other
+  projects' data. A build is what proves the Dockerfiles' `COPY` lines still match the apps.
+
 - **`TRUST_PROXY`, for the backend and the game server.** `compose.prod.yaml` publishes the
   webapp, backend and game server ports directly, with no reverse proxy, and for that layout
   the right value is empty: each server reads a visitor's address from the socket. Put a
