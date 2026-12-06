@@ -24,7 +24,6 @@ export type {
   RoundRevealPayload,
   RoundStartPayload,
   RoundTimerPayload,
-  Standing,
   ViewerFinishedPayload,
   ViewerRevealPayload,
 } from '@tubeguessr/core/games/types';

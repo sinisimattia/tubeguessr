@@ -166,6 +166,20 @@ test('two players play a private room to the final standings', async ({ browser 
     expect(withoutYou(guestStandings)).toEqual(withoutYou(hostStandings));
     const nicknames = withoutYou(hostStandings).map((row) => row.split(' ')[1]);
     expect([...nicknames].sort()).toEqual(['A', 'B']);
+
+    // Play again: only the host has the button; both land back in the same room's lobby,
+    // still two players, and the new game starts at round 1 with scores back at zero.
+    await expect(guest.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+    await expect(guest.getByText('The host can start another game in this room.')).toBeVisible();
+    const roomUrl = host.url();
+    await host.getByRole('button', { name: 'Play again' }).click();
+    for (const page of [host, guest]) {
+      await expect(page.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
+      await expect(page.getByText('Players: 2')).toBeVisible();
+    }
+    expect(host.url()).toBe(roomUrl);
+    await host.getByRole('button', { name: 'Start game' }).click();
+    for (const page of [host, guest]) await expectRound(page, 1);
   } finally {
     await hostContext.close();
     await guestContext.close();

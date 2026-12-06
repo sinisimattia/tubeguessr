@@ -64,6 +64,7 @@ const {
   listenToRoom,
   reconnectGame,
   requestNextRound,
+  requestPlayAgain,
   sendGuess,
   skipRound,
   startGame,
@@ -172,6 +173,7 @@ describe('game fetchers', () => {
           pickSummary: record('pickSummary'),
           viewerReveal: record('viewerReveal'),
           viewerFinished: record('viewerFinished'),
+          gameRestarted: record('gameRestarted'),
           left: record('left'),
         },
       };
@@ -187,6 +189,7 @@ describe('game fetchers', () => {
       fake.deliver(GameServerMessage.GuessLocked, { sessionId: 's' });
       fake.deliver(GameServerMessage.GuessRejected, { reason: 'unknown_video' });
       fake.deliver(GameServerMessage.GameFinished, { standings: [] });
+      fake.deliver(GameServerMessage.GameRestarted, undefined);
 
       expect(heard).toEqual([
         ['roundStart', { roundIndex: 1, thumbnailUrl: 'u' }],
@@ -194,6 +197,7 @@ describe('game fetchers', () => {
         ['guessLocked', { sessionId: 's' }],
         ['guessRejected', { reason: 'unknown_video' }],
         ['gameFinished', { standings: [] }],
+        ['gameRestarted', undefined],
       ]);
     });
 
@@ -307,12 +311,14 @@ describe('game fetchers', () => {
       acknowledgeThumbnail(fake.room, 3);
       sendGuess(fake.room, { videoId: null, channelId: 'channel-1' });
       requestNextRound(fake.room);
+      requestPlayAgain(fake.room);
 
       expect(fake.sent).toEqual([
         { type: GameClientMessage.Start, message: undefined },
         { type: GameClientMessage.ThumbnailLoaded, message: { roundIndex: 3 } },
         { type: GameClientMessage.Guess, message: { videoId: null, channelId: 'channel-1' } },
         { type: GameClientMessage.Next, message: undefined },
+        { type: GameClientMessage.PlayAgain, message: undefined },
       ]);
     });
 

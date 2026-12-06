@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import { GameCloseCode, RoomPhase } from '@tubeguessr/core/games/enums';
+import { rankStandings } from '@tubeguessr/core/games/policies';
 import type { PlaylistImportId } from '@tubeguessr/core/playlists/types';
 import {
   acknowledgeThumbnail as sendThumbnailAcknowledgement,
@@ -8,6 +9,7 @@ import {
   listenToRoom,
   reconnectGame,
   requestNextRound,
+  requestPlayAgain,
   sendGuess,
   skipRound as sendSkip,
   startGame,
@@ -23,7 +25,7 @@ import type {
   RoomPlayer,
   RoomSettings,
   RoundRevealPayload,
-  Standing,
+  RankedStanding,
   ViewerRevealPayload,
 } from '~/types';
 import { RoomEndReason } from '~/types';
@@ -170,7 +172,7 @@ export const useGameStore = defineStore('game', () => {
   const reveal = shallowRef<RoundRevealPayload | null>(null);
 
   /** The final standings `game:finished` sent, or `null`. */
-  const finalStandings = shallowRef<Standing[] | null>(null);
+  const finalStandings = shallowRef<RankedStanding[] | null>(null);
 
   /**
    * Streamer rooms: what the locked-in viewers have picked so far this round, or `null`.
@@ -283,20 +285,39 @@ export const useGameStore = defineStore('game', () => {
 
   /**
    * The final standings: as `game:finished` sent them, or, for a player who arrived after
-   * the game finished, read from the state in the server's own order (score, then seniority).
+   * the game finished, ranked from the state by the same rule the server uses (tied scores
+   * share a rank, listed by who joined first).
    */
-  const standings = computed<Standing[] | null>(() => {
+  const standings = computed<RankedStanding[] | null>(() => {
     if (finalStandings.value !== null) return finalStandings.value;
     if (phase.value !== RoomPhase.Finished) return null;
-    return players.value
-      .filter((player) => !player.spectator)
-      .sort((first, second) => second.score - first.score || first.connectedAt - second.connectedAt)
-      .map(({ sessionId: playerSessionId, nickname: playerNickname, score }) => ({
-        sessionId: playerSessionId,
-        nickname: playerNickname,
-        score,
-      }));
+    return rankStandings(
+      players.value
+        .filter((player) => !player.spectator)
+        .map(({ sessionId: playerSessionId, nickname: playerNickname, score, connectedAt }) => ({
+          sessionId: playerSessionId,
+          nickname: playerNickname,
+          score,
+          joinedAt: new Date(connectedAt),
+        })),
+    );
   });
+
+  /** Forgets the game that ended, when the host plays again: the room is in its lobby. */
+  function forgetFinishedGame(): void {
+    messagePhase.value = RoomPhase.Lobby;
+    round.value = null;
+    roundEndsAt.value = 0;
+    lockedPicks.value = {};
+    reveal.value = null;
+    finalStandings.value = null;
+    pickSummary.value = null;
+    viewerReveal.value = null;
+    viewerStandings.value = null;
+    guessRejection.value = null;
+    settleGuess();
+    acknowledgedRoundIndex.value = 0;
+  }
 
   /** Forgets everything the previous room said. */
   function resetRoomState(): void {
@@ -381,6 +402,9 @@ export const useGameStore = defineStore('game', () => {
         messagePhase.value = RoomPhase.Finished;
         viewerStandings.value = message.leaderboard;
         viewerReveal.value = null;
+      },
+      gameRestarted: () => {
+        if (isHeld()) forgetFinishedGame();
       },
       left: (code) => {
         if (isHeld()) void recover(joined, code);
@@ -538,6 +562,11 @@ export const useGameStore = defineStore('game', () => {
     if (room.value !== null) requestNextRound(room.value);
   }
 
+  /** The host asks to play again in the same room once the game is over. */
+  function playAgain(): void {
+    if (room.value !== null) requestPlayAgain(room.value);
+  }
+
   /** The streamer-room host ends the running round without scoring it. */
   function skipRound(): void {
     if (room.value !== null) sendSkip(room.value);
@@ -587,6 +616,7 @@ export const useGameStore = defineStore('game', () => {
     acknowledgeThumbnail,
     guess,
     next,
+    playAgain,
     skipRound,
     kickPlayer,
   };

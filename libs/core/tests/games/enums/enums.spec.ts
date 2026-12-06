@@ -39,6 +39,7 @@ describe('games enums', () => {
       'pick:summary',
       'viewer:reveal',
       'viewer:finished',
+      'game:restarted',
     ]);
   });
 
@@ -50,6 +51,7 @@ describe('games enums', () => {
       'next',
       'skip',
       'kick',
+      'play-again',
     ]);
   });
 

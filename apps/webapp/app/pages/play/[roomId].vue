@@ -67,6 +67,7 @@ const {
   acknowledgeThumbnail,
   lockIn,
   nextRound,
+  playAgain,
   skipRound,
   kickPlayer,
   leaveRoom,
@@ -337,13 +338,15 @@ onBeforeUnmount(() => {
                 :session-id="sessionId"
                 :heading="t('game.standings.title')"
               />
-              <AppLink to="/play/new" variant="button">{{ t('game.standings.playAgain') }}</AppLink>
+              <GameOverActions :is-host="isHost" @play-again="playAgain" />
             </AppStack>
 
             <FinalStandings
               v-else-if="phase === RoomPhase.Finished && standings !== null"
               :standings="standings"
               :session-id="sessionId"
+              :is-host="isHost"
+              @play-again="playAgain"
             />
 
             <AppText v-else size="base" color="muted">

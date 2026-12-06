@@ -431,8 +431,8 @@ describe('game store', () => {
       const fake = adoptedRoom();
       const store = useGameStore();
       const standings = [
-        { sessionId: SELF, nickname: 'Ada', score: 5250 },
-        { sessionId: OTHER, nickname: 'Grace', score: 0 },
+        { sessionId: SELF, nickname: 'Ada', score: 5250, rank: 1 },
+        { sessionId: OTHER, nickname: 'Grace', score: 0, rank: 2 },
       ];
 
       fake.deliver(GameServerMessage.GameFinished, { standings });
@@ -450,9 +450,45 @@ describe('game store', () => {
       });
 
       expect(useGameStore().standings).toEqual([
-        { sessionId: OTHER, nickname: 'Grace', score: 900 },
-        { sessionId: SELF, nickname: 'Ada', score: 0 },
+        { sessionId: OTHER, nickname: 'Grace', score: 900, rank: 1 },
+        { sessionId: SELF, nickname: 'Ada', score: 0, rank: 2 },
       ]);
+    });
+
+    it('ranks tied players alike when it reads the standings from the state', () => {
+      const fake = adoptedRoom();
+
+      fake.changeState((state) => {
+        state.phase = RoomPhase.Finished;
+        state.players.set(OTHER, { nickname: 'Grace', score: 0, hasLockedIn: false, connectedAt: 2 });
+      });
+
+      expect(useGameStore().standings?.map((standing) => standing.rank)).toEqual([1, 1]);
+    });
+
+    it('goes back to the lobby on game:restarted, forgetting the game that ended', () => {
+      const fake = adoptedRoom();
+      const store = useGameStore();
+      startRound(fake, 1);
+      store.acknowledgeThumbnail(1);
+      fake.deliver(GameServerMessage.RoundReveal, revealMessage());
+      fake.deliver(GameServerMessage.GameFinished, {
+        standings: [{ sessionId: SELF, nickname: 'Ada', score: 5250, rank: 1 }],
+      });
+
+      fake.deliver(GameServerMessage.GameRestarted, undefined);
+
+      expect(store.phase).toBe(RoomPhase.Lobby);
+      expect(store.standings).toBeNull();
+      expect(store.reveal).toBeNull();
+      expect(store.round).toBeNull();
+      expect(store.viewerStandings).toBeNull();
+
+      // The new game's first round is round 1 again: its thumbnail must be acknowledged.
+      startRound(fake, 1);
+      store.acknowledgeThumbnail(1);
+      expect(fake.sent.filter((sent) => sent.type === GameClientMessage.ThumbnailLoaded))
+        .toHaveLength(2);
     });
 
     it('starts each round clean', () => {
@@ -579,12 +615,21 @@ describe('game store', () => {
       expect(fake.sent).toEqual([{ type: GameClientMessage.Next, message: undefined }]);
     });
 
+    it('asks to play again', () => {
+      const fake = adoptedRoom();
+
+      useGameStore().playAgain();
+
+      expect(fake.sent).toEqual([{ type: GameClientMessage.PlayAgain, message: undefined }]);
+    });
+
     it('sends nothing without a room', () => {
       const store = useGameStore();
 
       expect(() => {
         store.start();
         store.next();
+        store.playAgain();
         store.guess({ videoId: null, channelId: 'c-1' });
         store.acknowledgeThumbnail(1);
       }).not.toThrow();

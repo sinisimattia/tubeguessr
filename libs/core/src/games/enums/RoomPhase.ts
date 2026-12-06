@@ -2,7 +2,8 @@
  * Where a room is in its life.
  *
  * A room moves `Lobby` then `Round` then `Reveal`, back to `Round` for each remaining
- * round, and from the last `Reveal` to `Finished`.
+ * round, and from the last `Reveal` to `Finished`. From `Finished` the host may send the
+ * room back to `Lobby` to play again.
  */
 export enum RoomPhase {
   /** Players are joining and the host is choosing settings. No round has started. */

@@ -121,7 +121,13 @@ export class RoundController {
       [...this.videosById.keys()],
       this.settings.roundCount,
       options.random,
+      options.playedVideoIds,
     );
+  }
+
+  /** The videos this game plays, one per round, in round order. */
+  public get videoIds(): readonly string[] {
+    return this.roundVideoIds;
   }
 
   /** Begins the first round. The room calls it once, when the host starts the game. */
@@ -707,16 +713,7 @@ export class RoundController {
       }
       return;
     }
-    const standings = [...this.state.players.entries()]
-      .sort(([, first], [, second]) => (
-        second.score - first.score || first.connectedAt - second.connectedAt
-      ))
-      .map(([sessionId, player]) => ({
-        sessionId,
-        nickname: player.nickname,
-        score: player.score,
-      }));
-    const payload: GameFinishedPayload = { standings };
+    const payload: GameFinishedPayload = { standings: this.rankViewers() };
     this.finishedPayload = payload;
     this.messenger.broadcast(GameServerMessage.GameFinished, payload);
   }

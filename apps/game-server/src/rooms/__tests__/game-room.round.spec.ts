@@ -219,11 +219,60 @@ describe('GameRoom rounds', () => {
 
     expect(finished).toEqual({
       standings: [
-        { sessionId: guest.client.sessionId, nickname: 'Guest', score: 10_000 },
-        { sessionId: host.client.sessionId, nickname: 'Host', score: 1_000 },
+        { sessionId: guest.client.sessionId, nickname: 'Guest', score: 10_000, rank: 1 },
+        { sessionId: host.client.sessionId, nickname: 'Host', score: 1_000, rank: 2 },
       ],
     });
     expect(room.state.phase).toBe(RoomPhase.Finished);
+  });
+
+  it('plays again in the same room: back to the lobby, scores reset, unplayed videos first', async () => {
+    const room = await createRoom({ roundCount: 1, speedBonusEnabled: false });
+    const host = await join(room, 'Host');
+    const guest = await join(room, 'Guest');
+    await startAndLoad(room, [host, guest]);
+    host.client.send('guess', { videoId: ANSWER.videoId });
+    guest.client.send('guess', { videoId: ANSWER.videoId });
+    await waitForMessage(guest.received, GameServerMessage.RoundReveal);
+    host.client.send('next');
+    await waitForMessage(guest.received, GameServerMessage.GameFinished);
+
+    guest.client.send('play-again');
+    await room.waitForNextMessage();
+    expect(room.state.phase).toBe(RoomPhase.Finished);
+
+    host.client.send('play-again');
+    await waitForMessage(guest.received, GameServerMessage.GameRestarted);
+    await waitFor(() => room.state.phase === RoomPhase.Lobby, 'the lobby');
+    expect(room.state.roundIndex).toBe(0);
+    expect(room.state.lockedInCount).toBe(0);
+    for (const player of room.state.players.values()) {
+      expect(player.score).toBe(0);
+      expect(player.hasLockedIn).toBe(false);
+    }
+    expect(room.state.hostSessionId).toBe(host.client.sessionId);
+    expect(room.state.players.size).toBe(2);
+
+    host.client.send('start');
+    const roundStarts = await waitForMessage(guest.received, GameServerMessage.RoundStart, 2);
+    expect(roundStarts[1]).toEqual({ roundIndex: 1, thumbnailUrl: SECOND.thumbnailUrl });
+  });
+
+  it('ignores play-again before the game is over', async () => {
+    const room = await createRoom();
+    const host = await join(room, 'Host');
+    const guest = await join(room, 'Guest');
+    await startAndLoad(room, [host, guest]);
+
+    host.client.send('play-again');
+    await room.waitForNextMessage();
+
+    expect(room.state.phase).toBe(RoomPhase.Round);
+    expect(room.state.roundIndex).toBe(1);
+    const restarted = guest.received.filter(
+      (message) => message.type === GameServerMessage.GameRestarted,
+    );
+    expect(restarted).toEqual([]);
   });
 
   it('ends the round when the only player still guessing leaves', async () => {

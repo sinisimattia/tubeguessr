@@ -12,11 +12,11 @@ import type {
   GuessRejectionReason,
   Leaderboard,
   PickSummaryPayload,
+  RankedStanding,
   RoomEndReason,
   RoomPlayer,
   RoomSettings,
   RoundRevealPayload,
-  Standing,
   ViewerRevealPayload,
 } from '~/types';
 import { GameRefusalReason } from '~/types';
@@ -92,7 +92,7 @@ export interface UseGame {
   /** The round's answer and scores while it is revealed, or `null`. */
   readonly reveal: ComputedRef<RoundRevealPayload | null>;
   /** The final standings once the game is over, or `null`. */
-  readonly standings: ComputedRef<Standing[] | null>;
+  readonly standings: ComputedRef<RankedStanding[] | null>;
   /** Whether the connection closed without this tab leaving, and could not be recovered. */
   readonly connectionLost: ComputedRef<boolean>;
   /** Whether the connection dropped and the tab is trying to get back into the room. */
@@ -127,6 +127,8 @@ export interface UseGame {
   readonly lockIn: (pick: GuessPick) => void;
   /** The host moves on from a reveal. */
   readonly nextRound: () => void;
+  /** The host plays again in the same room once the game is over: same settings, scores reset. */
+  readonly playAgain: () => void;
   /** The streamer-room host ends the running round without scoring it. */
   readonly skipRound: () => void;
   /**
@@ -233,6 +235,7 @@ export function useGame(): UseGame {
     acknowledgeThumbnail: (roundIndex) => store.acknowledgeThumbnail(roundIndex),
     lockIn: (pick) => store.guess(pick),
     nextRound: () => store.next(),
+    playAgain: () => store.playAgain(),
     skipRound: () => store.skipRound(),
     kickPlayer: (sessionId) => store.kickPlayer(sessionId),
     leaveRoom: () => store.leave(),

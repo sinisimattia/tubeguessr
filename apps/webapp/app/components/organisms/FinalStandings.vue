@@ -1,20 +1,28 @@
 <script setup lang="ts">
-import type { Standing } from '~/types';
+import type { RankedStanding } from '~/types';
 
 /**
- * The game's result: every player ranked by total points, the viewer marked, and a way to
- * start another game.
+ * The game's result: every player ranked by total points, the viewer marked, and the ways
+ * to play on (see `GameOverActions`).
  *
- * The order is the room's (score, then whoever joined first); this list does not re-sort.
+ * The order and the ranks are the room's (tied scores share a rank, listed by who joined
+ * first); this list neither re-sorts nor re-ranks.
  */
 interface Props {
   /** The standings, best first. */
-  standings: readonly Standing[];
+  standings: readonly RankedStanding[];
   /** The viewer's session, or `null`. */
   sessionId: string | null;
+  /** Whether the viewer is the host, who can play again. */
+  isHost?: boolean;
 }
 
-defineProps<Props>();
+withDefaults(defineProps<Props>(), { isHost: false });
+
+const emit = defineEmits<{
+  /** The host asked to play again in this room. */
+  playAgain: [];
+}>();
 
 const { t } = useI18n();
 </script>
@@ -24,7 +32,7 @@ const { t } = useI18n();
     <AppHeading as="h2" size="lg">{{ t('game.standings.title') }}</AppHeading>
     <AppStack as="ol" gap="xs">
       <AppStack
-        v-for="(standing, position) in standings"
+        v-for="standing in standings"
         :key="standing.sessionId"
         as="li"
         direction="row"
@@ -35,7 +43,7 @@ const { t } = useI18n();
       >
         <AppStack direction="row" gap="sm" align="center">
           <AppText as="span" size="sm" color="muted">
-            {{ t('game.standings.rank', { rank: position + 1 }) }}
+            {{ t('game.standings.rank', { rank: standing.rank }) }}
           </AppText>
           <AppText as="span" size="base" color="default" weight="medium">
             {{ standing.nickname }}
@@ -49,6 +57,6 @@ const { t } = useI18n();
         </AppText>
       </AppStack>
     </AppStack>
-    <AppLink to="/play/new" variant="button">{{ t('game.standings.playAgain') }}</AppLink>
+    <GameOverActions :is-host="isHost" @play-again="emit('playAgain')" />
   </AppStack>
 </template>

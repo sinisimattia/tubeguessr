@@ -221,6 +221,7 @@ export function listenToRoom(room: GameRoom, listener: GameRoomListener): void {
   room.onMessage(GameServerMessage.ViewerFinished, (message: ViewerFinishedPayload) => {
     listener.viewerFinished(message);
   });
+  room.onMessage(GameServerMessage.GameRestarted, () => listener.gameRestarted());
   room.onStateChange((state: DecodedRoomState) => listener.snapshot(snapshotOf(state)));
   room.onLeave((code: number) => listener.left(code));
 }
@@ -263,6 +264,16 @@ export function sendGuess(room: GameRoom, pick: GuessPick): void {
  */
 export function requestNextRound(room: GameRoom): void {
   room.send(GameClientMessage.Next);
+}
+
+/**
+ * The host asks, once the game is over, to play again in the same room. The room ignores it
+ * from anyone else and before the game is over.
+ *
+ * @param room - the joined room
+ */
+export function requestPlayAgain(room: GameRoom): void {
+  room.send(GameClientMessage.PlayAgain);
 }
 
 /**

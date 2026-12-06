@@ -592,15 +592,53 @@ describe('RoundController', () => {
       expect(harness.messenger.ofType(GameServerMessage.GameFinished)).toEqual([
         {
           standings: [
-            { sessionId: 'bob', nickname: 'bob', score: 10_000 },
-            { sessionId: 'alice', nickname: 'alice', score: 1_000 },
-            { sessionId: 'carol', nickname: 'carol', score: 0 },
+            { sessionId: 'bob', nickname: 'bob', score: 10_000, rank: 1 },
+            { sessionId: 'alice', nickname: 'alice', score: 1_000, rank: 2 },
+            { sessionId: 'carol', nickname: 'carol', score: 0, rank: 3 },
           ],
         },
       ]);
 
       harness.controller.handleNext();
       expect(harness.messenger.ofType(GameServerMessage.GameFinished)).toHaveLength(1);
+    });
+
+    it('gives tied players the same rank, listing the one who joined first first', () => {
+      const harness = makeHarness({ roundCount: 1 }, ['alice', 'bob', 'carol']);
+      startWithTimer(harness);
+      harness.controller.handleGuess('alice', { videoId: 'video-3', channelId: '' });
+      harness.controller.handleGuess('bob', { videoId: 'video-3', channelId: '' });
+      harness.controller.handleGuess('carol', { videoId: 'video-3', channelId: '' });
+
+      harness.controller.handleNext();
+
+      expect(harness.messenger.ofType(GameServerMessage.GameFinished)).toEqual([
+        {
+          standings: [
+            { sessionId: 'alice', nickname: 'alice', score: 0, rank: 1 },
+            { sessionId: 'bob', nickname: 'bob', score: 0, rank: 1 },
+            { sessionId: 'carol', nickname: 'carol', score: 0, rank: 1 },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('videos an earlier game played', () => {
+    it('picks the unplayed videos before the played ones', () => {
+      const state = new GameRoomState();
+      addPlayer(state, 'alice', 0);
+      const controller = new RoundController({
+        state,
+        settings: { ...defaultGameSettings(), roundCount: 2 },
+        videos: VIDEOS.map((video) => PlaylistVideo.fromJSON(video)),
+        random: FIRST_IN_ORDER,
+        clock: new ManualRoundClock(),
+        messenger: new RecordingRoundMessenger(),
+        playedVideoIds: new Set(['video-1', 'video-2']),
+      });
+
+      expect(controller.videoIds).toEqual(['video-3', 'video-1']);
     });
   });
 

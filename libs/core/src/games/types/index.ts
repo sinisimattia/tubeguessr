@@ -8,7 +8,6 @@ export type { GuessRejectedPayload } from './GuessRejectedPayload';
 export type { RoundRevealPayload } from './RoundRevealPayload';
 export type { RoundStartPayload } from './RoundStartPayload';
 export type { RoundTimerPayload } from './RoundTimerPayload';
-export type { Standing } from './Standing';
 export type { KickPayload } from './KickPayload';
 export type { RankedStanding } from './RankedStanding';
 export type { Leaderboard } from './Leaderboard';

@@ -24,4 +24,9 @@ export interface RoundControllerOptions {
    * omitted (RFC-0001 §5.6), 5 000 in streamer rooms (§5.7).
    */
   thumbnailLoadCapMs?: number;
+  /**
+   * Videos an earlier game in the same room already used: they are picked only once the
+   * playlist's unplayed videos run out. None when omitted.
+   */
+  playedVideoIds?: ReadonlySet<string>;
 }

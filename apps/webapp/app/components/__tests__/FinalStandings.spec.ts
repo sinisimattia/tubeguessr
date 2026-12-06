@@ -16,8 +16,8 @@ describe('FinalStandings', () => {
     const wrapper = mount(FinalStandings, {
       props: {
         standings: [
-          { sessionId: 's-2', nickname: 'Grace', score: 9000 },
-          { sessionId: 's-1', nickname: 'Ada', score: 1000 },
+          { sessionId: 's-2', nickname: 'Grace', score: 9000, rank: 1 },
+          { sessionId: 's-1', nickname: 'Ada', score: 1000, rank: 2 },
         ],
         sessionId: 's-1',
       },
@@ -30,6 +30,34 @@ describe('FinalStandings', () => {
     expect(rows[0]).toContain('game.standings.points|{"points":9000}');
     expect(rows[1]).toContain('Ada');
     expect(rows[1]).toContain('game.lobby.you');
+  });
+
+  it('shows the rank each standing carries, so tied players share one', () => {
+    const wrapper = mount(FinalStandings, {
+      props: {
+        standings: [
+          { sessionId: 's-1', nickname: 'Ada', score: 0, rank: 1 },
+          { sessionId: 's-2', nickname: 'Grace', score: 0, rank: 1 },
+        ],
+        sessionId: null,
+      },
+      global: mountOptions(),
+    });
+    const rows = wrapper.findAll('[data-standing-row]').map((row) => row.text());
+
+    expect(rows[0]).toContain('game.standings.rank|{"rank":1}');
+    expect(rows[1]).toContain('game.standings.rank|{"rank":1}');
+  });
+
+  it('lets the host play again, and passes the request on', async () => {
+    const wrapper = mount(FinalStandings, {
+      props: { standings: [], sessionId: 's-1', isHost: true },
+      global: mountOptions(),
+    });
+
+    await wrapper.get('[data-play-again]').trigger('click');
+
+    expect(wrapper.emitted('playAgain')).toHaveLength(1);
   });
 
   it('offers a new game', () => {

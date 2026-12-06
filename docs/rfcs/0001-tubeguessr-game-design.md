@@ -157,6 +157,8 @@ All parameters are set by the game's creator. **Official modes are saved presets
 - **First-lock-in countdown** (optional): when the first player locks in, everyone else drops to **15 seconds** (adjustable), or keeps their own time if they already have less.
 - **Speed bonus:** on / off (default on), see §5.2.
 
+**Playing again** *(decided 2026-12-06)*: when a game ends, the host can play again in the same room: same link, playlist, settings and players, scores back to zero, back in the lobby so others can join before the host starts. The new game picks videos the room hasn't played yet first. Final standings rank tied players equally.
+
 #### 5.6 Fairness rules (multiplayer)
 
 - The server picks each round's **video** once. Every player in the game gets the same thumbnail.

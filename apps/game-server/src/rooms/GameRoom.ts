@@ -1,8 +1,11 @@
 import { Client, Room } from '@colyseus/core';
 import type { Deferred } from '@colyseus/core';
 import { StateView } from '@colyseus/schema';
-import { GameClientMessage, GameCloseCode, RoomPhase } from '@tubeguessr/core/games/enums';
+import { GameClientMessage, GameCloseCode, GameServerMessage, RoomPhase } from '@tubeguessr/core/games/enums';
 import { validateGameSettings } from '@tubeguessr/core/games/policies';
+import type { IRandomSource } from '@tubeguessr/core/games/contracts';
+import type { GameSettings } from '@tubeguessr/core/games/types';
+import type { PlaylistVideo } from '@tubeguessr/core/playlists/entities';
 import { PlaylistImportNotFoundError } from '@tubeguessr/core/playlists/errors';
 import { normalizeNickname } from '../players/normalizeNickname';
 import { pickNextHostSessionId } from '../players/pickNextHostSessionId';
@@ -46,6 +49,10 @@ const STREAMER_THUMBNAIL_LOAD_CAP_MS = 5_000;
  * starts (with at least one viewer connected), skips a round or kicks a viewer; a kicked
  * viewer's address key is barred for the life of the room. The host is never replaced: when
  * they leave, or do not come back within the reconnection window, the room closes for all.
+ *
+ * Once a game is over the host may play again: the room goes back to its lobby with the
+ * same playlist, settings and players, every score at zero, and the next game picks the
+ * videos the room has not played yet first.
  */
 export class GameRoom extends Room<GameRoomState> {
   /** The room admits this many players, and no more. */
@@ -65,6 +72,16 @@ export class GameRoom extends Room<GameRoomState> {
 
   /** Streamer rooms: viewers the host removed, never given a seat back. */
   private readonly kickedSessionIds = new Set<string>();
+  /** What a new game is made from: the settings, the playlist's videos and the randomness. */
+  private gameInputs!: {
+    settings: GameSettings;
+    videos: readonly PlaylistVideo[];
+    random: IRandomSource;
+  };
+
+  /** Videos earlier games in this room played, so the next game picks the others first. */
+  private readonly playedVideoIds = new Set<string>();
+
   /** Seats held open for dropped players, so a kick can give one up at once. */
   private readonly pendingReconnections = new Map<string, Deferred<Client>>();
 
@@ -105,15 +122,8 @@ export class GameRoom extends Room<GameRoomState> {
       settingsState.firstLockInCountdownSeconds = settings.firstLockInCountdownSeconds;
       settingsState.speedBonusEnabled = settings.speedBonusEnabled;
       settingsState.streamerMode = settings.streamerMode;
-      this.roundController = new RoundController({
-        state: this.state,
-        settings,
-        videos: playlistImport.videos,
-        random: options.randomSource,
-        clock: this.roundClock(),
-        messenger: this.roundMessenger(),
-        thumbnailLoadCapMs: this.streamerMode ? STREAMER_THUMBNAIL_LOAD_CAP_MS : undefined,
-      });
+      this.gameInputs = { settings, videos: playlistImport.videos, random: options.randomSource };
+      this.roundController = this.newRoundController();
     } catch (error) {
       throw toRoomRefusal(error);
     }
@@ -130,6 +140,7 @@ export class GameRoom extends Room<GameRoomState> {
     this.onMessage(GameClientMessage.Kick, (client, message: unknown) => {
       this.handleKick(client, message);
     });
+    this.onMessage(GameClientMessage.PlayAgain, (client) => this.handlePlayAgain(client));
   }
 
   /**
@@ -379,6 +390,52 @@ export class GameRoom extends Room<GameRoomState> {
       }
     }
     this.state.viewerCount = viewers;
+  }
+
+  /**
+   * The host plays again once the game is over: the room goes back to its lobby with the
+   * same settings and players, every score and lock-in cleared, and a new game whose videos
+   * are the unplayed ones first. Once every video has been played the record starts over
+   * from the game just finished.
+   */
+  private handlePlayAgain(client: Client): void {
+    if (client.sessionId !== this.state.hostSessionId || this.state.phase !== RoomPhase.Finished) {
+      return;
+    }
+    this.roundController.stop();
+    for (const videoId of this.roundController.videoIds) {
+      this.playedVideoIds.add(videoId);
+    }
+    if (this.playedVideoIds.size >= this.gameInputs.videos.length) {
+      this.playedVideoIds.clear();
+      for (const videoId of this.roundController.videoIds) {
+        this.playedVideoIds.add(videoId);
+      }
+    }
+    for (const player of this.state.players.values()) {
+      player.score = 0;
+      player.hasLockedIn = false;
+    }
+    this.state.roundIndex = 0;
+    this.state.roundEndsAt = 0;
+    this.state.lockedInCount = 0;
+    this.state.phase = RoomPhase.Lobby;
+    this.roundController = this.newRoundController();
+    this.broadcast(GameServerMessage.GameRestarted);
+  }
+
+  /** A game over the room's settings and playlist, preferring the videos not yet played. */
+  private newRoundController(): RoundController {
+    return new RoundController({
+      state: this.state,
+      settings: this.gameInputs.settings,
+      videos: this.gameInputs.videos,
+      random: this.gameInputs.random,
+      clock: this.roundClock(),
+      messenger: this.roundMessenger(),
+      thumbnailLoadCapMs: this.streamerMode ? STREAMER_THUMBNAIL_LOAD_CAP_MS : undefined,
+      playedVideoIds: this.playedVideoIds,
+    });
   }
 
   private handleNext(client: Client): void {

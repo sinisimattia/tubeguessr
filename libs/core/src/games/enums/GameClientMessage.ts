@@ -20,4 +20,9 @@ export enum GameClientMessage {
   Skip = 'skip',
   /** The streamer-room host removes a viewer: `{ sessionId: string }` (a `KickPayload`). */
   Kick = 'kick',
+  /**
+   * The host asks, once the game is over, to play again in the same room: back to the lobby
+   * with the same playlist and settings, scores reset.
+   */
+  PlayAgain = 'play-again',
 }

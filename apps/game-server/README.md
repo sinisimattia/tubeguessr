@@ -26,6 +26,13 @@ round loop, from `start` to `game:finished`.
   meanwhile. Coming back with the room's reconnection token, they are sent what a mid-round
   joiner gets plus their own lock-in (and, in Live visibility, the picks they had seen), or
   the reveal or final standings they missed. Never anything about the answer early.
+- **Final standings** come ranked: tied scores share a rank (1, 1, 3), listed by who joined
+  first.
+- **`play-again`** (host, once the game is over) sends the room back to its lobby with the
+  same playlist, settings and players, every score at zero, and broadcasts
+  `game:restarted`. The next game picks the videos the room has not played yet first; once
+  all have been played, only the game just finished counts as played. The host then starts
+  it as usual. Streamer rooms work the same way, kick bars included.
 - **`start`** is accepted from the host in the lobby only, and begins the first round.
 - **Rounds** are run by `RoundController` (`src/rounds/`), on the room's own clock. A round
   sends its thumbnail and nothing else about the video until `round:reveal`; the timer

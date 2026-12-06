@@ -314,10 +314,22 @@ describe('play/[roomId].vue', () => {
     await wrapper.find('[data-next-round]').trigger('click');
     expect(fake.sent.at(-1)).toEqual({ type: GameClientMessage.Next, message: undefined });
 
-    fake.deliver(GameServerMessage.GameFinished, { standings: [{ sessionId: SELF, nickname: 'Ada', score: 5000 }] });
+    fake.deliver(GameServerMessage.GameFinished, {
+      standings: [{ sessionId: SELF, nickname: 'Ada', score: 5000, rank: 1 }],
+    });
     await flushPromises();
 
     expect(wrapper.find('[data-standing-row]').text()).toContain('Ada');
+
+    // The host plays again: the request goes out, and the room's answer brings the lobby back.
+    await wrapper.find('[data-play-again]').trigger('click');
+    expect(fake.sent.at(-1)).toEqual({ type: GameClientMessage.PlayAgain, message: undefined });
+
+    fake.deliver(GameServerMessage.GameRestarted, undefined);
+    await flushPromises();
+
+    expect(wrapper.find('[data-standing-row]').exists()).toBe(false);
+    expect(wrapper.find('[data-play-again]').exists()).toBe(false);
   });
 
   it('waits quietly for the next round when it arrives during a reveal', async () => {

@@ -140,7 +140,10 @@
       "title": "Final standings",
       "rank": "#{rank}",
       "points": "{points} points",
-      "playAgain": "Create a new game"
+      "playAgain": "Play again",
+      "playAgainHint": "Same playlist and settings, everyone stays in, scores start from zero.",
+      "waitingForHost": "The host can start another game in this room.",
+      "newGame": "Create a new game"
     },
     "streamer": {
       "lockedIn": "{count} of {total} locked in",

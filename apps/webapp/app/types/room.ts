@@ -107,6 +107,8 @@ export interface GameRoomListener {
   readonly viewerReveal: (message: ViewerRevealPayload) => void;
   /** Streamer rooms: the game is over, with the top list as this client sees it. */
   readonly viewerFinished: (message: ViewerFinishedPayload) => void;
+  /** The host played again: the room is back in its lobby, the last game forgotten. */
+  readonly gameRestarted: () => void;
   /**
    * The connection closed, for any reason.
    *

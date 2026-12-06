@@ -23,4 +23,9 @@ export enum GameServerMessage {
   ViewerReveal = 'viewer:reveal',
   /** Streamer rooms: the last round is over, with the top list as one viewer sees it. */
   ViewerFinished = 'viewer:finished',
+  /**
+   * The host asked to play again: the room is back in its lobby with the same playlist and
+   * settings, the same players, and every score at zero. No payload.
+   */
+  GameRestarted = 'game:restarted',
 }
