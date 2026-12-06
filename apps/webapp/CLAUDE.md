@@ -122,7 +122,8 @@ reporting a clean scan of zero files.
 
 ## What's wired up
 
-- `nuxt.config.ts` — `devServer.port = 3001`; `runtimeConfig.public.apiBase` (from
+- `nuxt.config.ts` — no address or port of its own (the dev server listens on `PORT`, which
+  compose sets from `WEBAPP_PORT`); `runtimeConfig.public.apiBase` (from
   `NUXT_PUBLIC_API_BASE`) and `runtimeConfig.apiBaseServer` (from `NUXT_API_BASE_SERVER`,
   used by SSR inside the Docker network); `@nuxtjs/tailwindcss`, `@nuxt/eslint`,
   `@nuxtjs/i18n` modules; `runtimeConfig.public.appName` (the wordmark `AppLogo` renders);
@@ -142,7 +143,7 @@ reporting a clean scan of zero files.
 - `app/pages/index.vue` — composes the home page from atoms — translated title, subtitle and
   sign-in/register links via `useI18n` — and sets the page title via `useHead`.
 - Storybook — one story per component, under `Atoms/`, `Molecules/` and `Templates/`;
-  `storybook dev -p 6006` / `storybook build`.
+  `storybook dev` (its default port) / `storybook build`.
 - `npm run layers` — the Atomic Design layering gate (W1 in `STANDARDS.md`). It runs in CI
   via `nx affected -t … layers`, and it is a script rather than a grep for a reason the
   script's own header explains.

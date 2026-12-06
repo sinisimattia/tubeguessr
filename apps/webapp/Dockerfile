@@ -22,7 +22,6 @@ COPY . .
 # Invoked through `sh`, so it does not depend on the generated copy keeping an exec bit.
 COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 ENTRYPOINT ["sh", "/usr/local/bin/dev-entrypoint.sh"]
-EXPOSE 3001
 # `npx nx build core` first, in the CMD rather than as a `RUN` step above: `compose.yaml`
 # bind-mounts the whole repo over `/app` at container start (`.:/app`), which shadows
 # anything an image-build-time `RUN` produced under `libs/core/dist` the moment the
@@ -53,7 +52,5 @@ FROM node:22-bookworm-slim AS prod
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
-ENV PORT=3000
 COPY --from=build /app/apps/webapp/.output ./.output
-EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]

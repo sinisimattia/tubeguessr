@@ -127,9 +127,15 @@ describe('nuxt.config.ts', () => {
 
   // The browser connects to the game server directly, so its address has to be public
   // runtime config: `NUXT_PUBLIC_GAME_SERVER_URL` can only override a key that exists
-  // here, and an absent key is not an error anywhere until a host presses create.
-  it('exposes the game server\'s address as public runtime config', () => {
-    expect(config.runtimeConfig?.public?.gameServerUrl).toMatch(/^wss?:\/\//);
+  // here, and an absent key is not an error anywhere until a host presses create. The
+  // addresses themselves come from the environment, so the config names none.
+  it('exposes the game server\'s address as public runtime config, filled from the environment', () => {
+    expect(config.runtimeConfig?.public).toHaveProperty('gameServerUrl', '');
+  });
+
+  it('names no API address of its own: both come from the environment', () => {
+    expect(config.runtimeConfig?.public).toHaveProperty('apiBase', '');
+    expect(config.runtimeConfig).toHaveProperty('apiBaseServer', '');
   });
 
   // `@tubeguessr/core` is CommonJS, and it is a linked workspace package, which Vite's

@@ -1,23 +1,26 @@
 # tubeguessr dev environment — whole stack, one command:  npm run dev:up
 # (backend + webapp + game server + postgres, all on Node 22 inside containers)
 #
-# Host-published ports are configurable via a root `.env` file (see `.env.example`);
-# the values here are the fallbacks. Only the host side changes — container-internal
-# ports stay fixed.
+# Every environment value (ports, public addresses, credentials) comes from the root `.env`
+# (copy `.env.example`); this file names none of its own, and `${VAR:?}` stops compose with
+# the variable's name when one is missing. Each service listens on the same port inside its
+# container as it publishes on the host, so one variable says both.
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '${POSTGRES_PORT:?required}:${POSTGRES_PORT:?required}'
     environment:
-      POSTGRES_USER: tubeguessr
-      POSTGRES_PASSWORD: tubeguessr
-      POSTGRES_DB: tubeguessr
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      # Postgres and pg_isready both read the port they use from PGPORT.
+      PGPORT: ${POSTGRES_PORT:?required}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U tubeguessr -d tubeguessr']
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,8 +35,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - '${BACKEND_PORT:-3000}:3000'
-      - '${BACKEND_DEBUG_PORT:-9229}:9229'
+      - '${BACKEND_PORT:?required}:${BACKEND_PORT:?required}'
     # NOTE: `environment:` takes precedence over `env_file:`, so these pinned values win
     # over anything in apps/backend/.env.
     # Two roles, two URLs. `postgres` above creates `tubeguessr`, which owns the
@@ -48,24 +50,20 @@ services:
     # this container, before Nest bootstraps — including the one that creates the role the
     # line below connects as. A separate one-shot would build a second image and do the
     # same work twice.
-    #
-    # These credentials are obviously-local and inline on purpose, exactly as the
-    # postgres service's own are: a dev stack that needs a populated .env before it will
-    # start is a dev stack nobody runs.
     environment:
       NODE_ENV: development
-      DATABASE_URL: postgresql://tubeguessr-app:tubeguessr-app@postgres:5432/tubeguessr
-      MIGRATION_DATABASE_URL: postgresql://tubeguessr:tubeguessr@postgres:5432/tubeguessr
-      APP_DB_ROLE: tubeguessr-app
-      APP_DB_PASSWORD: tubeguessr-app
-      PORT: '3000'
-      CORS_ORIGIN: http://localhost:${WEBAPP_PORT:-3001}
-      # Same origin as CORS_ORIGIN, same reason: what a browser on the host actually
-      # reaches. FileMailer's links are read from disk in dev, but they still have to
-      # resolve to the running webapp if anyone opens one. See .env.example and
-      # apps/backend/src/mail/templates/reset-password.ts for why this is never taken
-      # from an incoming request instead.
-      PUBLIC_WEBAPP_URL: http://localhost:${WEBAPP_PORT:-3001}
+      DATABASE_URL: postgresql://${APP_DB_ROLE:?required}:${APP_DB_PASSWORD:?required}@postgres:${POSTGRES_PORT:?required}/${POSTGRES_DB:?required}
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER:?required}:${POSTGRES_PASSWORD:?required}@postgres:${POSTGRES_PORT:?required}/${POSTGRES_DB:?required}
+      APP_DB_ROLE: ${APP_DB_ROLE:?required}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?required}
+      PORT: ${BACKEND_PORT:?required}
+      # The browser calls the API from the webapp's origin, so that is the one CORS allows.
+      CORS_ORIGIN: ${PUBLIC_WEBAPP_URL:?required}
+      # What a browser actually reaches. FileMailer's links are read from disk in dev, but
+      # they still have to resolve to the running webapp if anyone opens one. See
+      # .env.example and apps/backend/src/mail/templates/reset-password.ts for why this is
+      # never taken from an incoming request instead.
+      PUBLIC_WEBAPP_URL: ${PUBLIC_WEBAPP_URL:?required}
       # The origin `OAuthService` builds every provider redirect URI from. This
       # container refuses to boot without it, whether or not any federated
       # provider is actually configured — `OAuthService` is an ordinary
@@ -74,12 +72,11 @@ services:
       # above and `oauth.config.ts`'s own doc: never taken from an incoming
       # request, because that would let anyone who can reach this API choose
       # where an authorization code is delivered.
-      PUBLIC_API_URL: http://localhost:${BACKEND_PORT:-3000}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?required}
       # The name an authenticator app shows for this deployment's second factor.
       # This container refuses to boot without one — `MfaService` reads it with
-      # `getOrThrow` at construction. A display name and not a credential, so it
-      # is inline like the values around it.
-      MFA_ISSUER: tubeguessr
+      # `getOrThrow` at construction.
+      MFA_ISSUER: ${MFA_ISSUER:?required}
       # WebAuthn is optional and absent unless MFA_WEBAUTHN_ENABLED is `true`. These
       # pass through from the shell or the project's .env with an empty default, and
       # empty means unset: the API boots without WebAuthn exactly as it does with none
@@ -97,23 +94,20 @@ services:
       # network call. Setting it in apps/backend/.env has no effect, because this line
       # overrides that file even when it interpolates to empty.
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
-      # Ten imports an hour per address is production's default. The e2e suite imports twice
-      # per run against this stack, so it would lock a developer out after five runs; a dev
-      # stack uses the fixture catalog and spends no quota, so the limit buys nothing here.
-      THROTTLE_PLAYLIST_IMPORT_LIMIT: ${THROTTLE_PLAYLIST_IMPORT_LIMIT:-1000}
-      # The key access credentials are signed with. Obviously-local and inline, exactly
-      # as the postgres credentials above are and for the same reason: a dev stack that
-      # needs a populated .env before it will start is a dev stack nobody runs. The
-      # production stack has no default for this at all (compose.prod.yaml) — a shared
-      # fallback signing key is one anybody holding this template can mint a credential
-      # for any account with.
-      JWT_SECRET: tubeguessr-local-dev-signing-key-not-for-production
+      # Per-address imports an hour; empty means production's 10. `.env.example` lifts it for
+      # development, where the e2e suite would otherwise lock a developer out after five runs.
+      THROTTLE_PLAYLIST_IMPORT_LIMIT: ${THROTTLE_PLAYLIST_IMPORT_LIMIT:-}
+      # The key access credentials are signed with. `.env.example` carries a local-only one.
+      JWT_SECRET: ${JWT_SECRET:?required}
     env_file:
       - path: apps/backend/.env
         required: false
     # `nest start --watch` keeps the tsc watcher alive even when Nest fails to bootstrap,
     # so without this the container reports "Up" while the API is dead. Long start_period:
     # the first in-container compile takes a while.
+    # The healthchecks below probe each container on its own network address and `PORT`, so
+    # they name no host and no port: Vite's dev server answers 403 to a host name it does not
+    # recognise, and an IP address is always one it accepts.
     healthcheck:
       # Readiness, not liveness: this gate exists so that whatever waits on
       # `service_healthy` waits for a backend that can actually serve, and the
@@ -123,7 +117,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://'+Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address+':'+process.env.PORT+'/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -147,16 +141,16 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - '${WEBAPP_PORT:-3001}:3001'
+      - '${WEBAPP_PORT:?required}:${WEBAPP_PORT:?required}'
     environment:
       NODE_ENV: development
-      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://localhost:3000}
-      # SSR runs inside this container, where `localhost` is not the backend.
-      # Reach it over the compose network instead (container-internal port is fixed at 3000).
-      NUXT_API_BASE_SERVER: http://backend:3000
-      NUXT_PUBLIC_APP_NAME: tubeguessr
+      PORT: ${WEBAPP_PORT:?required}
+      # Read by the browser, so the API's public address.
+      NUXT_PUBLIC_API_BASE: ${PUBLIC_API_URL:?required}
+      # SSR runs inside this container, so it reaches the backend over the compose network.
+      NUXT_API_BASE_SERVER: http://backend:${BACKEND_PORT:?required}
       # The browser connects to the game server directly, so this is the address it uses.
-      NUXT_PUBLIC_GAME_SERVER_URL: ${PUBLIC_GAME_SERVER_URL:-ws://localhost:2567}
+      NUXT_PUBLIC_GAME_SERVER_URL: ${PUBLIC_GAME_SERVER_URL:?required}
     env_file:
       - path: apps/webapp/.env
         required: false
@@ -174,7 +168,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://'+Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address+':'+process.env.PORT+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 5s
       timeout: 5s
@@ -200,23 +194,23 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - '${GAME_SERVER_PORT:-2567}:2567'
+      - '${GAME_SERVER_PORT:?required}:${GAME_SERVER_PORT:?required}'
     environment:
       NODE_ENV: development
-      PORT: '2567'
-      # Reached over the compose network (container-internal port is fixed at 3000); the
-      # backend's `GET /playlist-imports/:importId` is public, so no credential goes with it.
-      BACKEND_INTERNAL_URL: http://backend:3000
-      # Production allows 20 rooms an hour per address. The e2e suite creates two per run from
-      # one address, so the dev stack lifts it, as it lifts the backend's import throttle.
-      ROOM_CREATION_LIMIT: ${ROOM_CREATION_LIMIT:-1000}
+      PORT: ${GAME_SERVER_PORT:?required}
+      # Reached over the compose network; the backend's `GET /playlist-imports/:importId` is
+      # public, so no credential goes with it.
+      BACKEND_INTERNAL_URL: http://backend:${BACKEND_PORT:?required}
+      # Rooms per address an hour; empty means production's 20. `.env.example` lifts it for
+      # development, since the e2e suite creates two per run from one address.
+      ROOM_CREATION_LIMIT: ${ROOM_CREATION_LIMIT:-}
     healthcheck:
       test:
         [
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:2567/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://'+Object.values(require('os').networkInterfaces()).flat().find(i=>i.family==='IPv4'&&!i.internal).address+':'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 5s
       timeout: 5s

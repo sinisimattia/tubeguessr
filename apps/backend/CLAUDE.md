@@ -133,8 +133,8 @@ both in one file.
   those routes — any environment not labelled `production` serves the full API map
   anonymously, which this package's own `README.md` spells out. A spec calls **this
   function**, not a copy.
-- `main.ts` — a handful of statements: create, `configureApp`, read `PORT` (default `3000`),
-  listen. Deliberately almost empty: it is excluded from coverage and no spec imports it,
+- `main.ts` — a handful of statements: create, `configureApp`, read `PORT` (required, no
+  default), listen. Deliberately almost empty: it is excluded from coverage and no spec imports it,
   so anything added there is invisible to the whole suite. That was measured.
   There is **no** global route prefix — the health endpoints are polled unprefixed, by
   the container healthcheck (which polls readiness) and by smoke tests; keep it that way
@@ -142,7 +142,7 @@ both in one file.
   `@Public()`: without it the global guard answers `401`, a `401` is a response, so the
   healthcheck's `r.ok` is false for ever and nothing that waits on `service_healthy`
   starts.
-- **Configuration this package refuses to boot without:** `DATABASE_URL`, `JWT_SECRET`
+- **Configuration this package refuses to boot without:** `PORT`, `CORS_ORIGIN`, `DATABASE_URL`, `JWT_SECRET`
   (the key access credentials are signed with), `PUBLIC_WEBAPP_URL` (the origin every
   mail link is built from — verification, password reset **and** invitation) and
   `PUBLIC_API_URL` (the origin every federated provider redirect URI is built from) and

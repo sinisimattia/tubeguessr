@@ -14,14 +14,16 @@ Status is as of 2026-12-04.
   every app's production build was compiled and booted outside Docker, and the whole e2e suite
   passed against it, but the images themselves could not be built on the development machine:
   its Docker disk was full of other projects' data. Building them is what proves the
-  Dockerfiles' `COPY` lines still match the apps. On the deploy host, with the production
-  `.env` filled in (every `${…:?}` in `compose.prod.yaml`):
+  Dockerfiles' `COPY` lines still match the apps. On the deploy host, with `.env` copied from
+  [`.env.production.example`](../../.env.production.example) and filled in (compose names the
+  first empty one it meets):
 
   ```bash
   docker compose -f compose.prod.yaml up --build -d --wait
-  curl -f http://localhost:3000/health/ready
-  curl -f http://localhost:2567/health
-  curl -f http://localhost:3001/
+  set -a; . ./.env; set +a
+  curl -f "$PUBLIC_API_URL/health/ready"
+  curl -f "${PUBLIC_GAME_SERVER_URL/ws/http}/health"
+  curl -f "$PUBLIC_WEBAPP_URL/"
   ```
 
   `--wait` returns only once every service's healthcheck passes; the migrations run first, in

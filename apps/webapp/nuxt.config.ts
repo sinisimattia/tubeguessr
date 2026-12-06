@@ -44,15 +44,17 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    // Server-only base URL for backend calls made during SSR. In the Dockerized dev
-    // env (compose.yaml) the browser reaches the backend at `localhost:3000`, but the
-    // SSR process runs *inside* the webapp container, where that host is unreachable —
-    // compose overrides this with `NUXT_API_BASE_SERVER=http://backend:3000`. Falls
-    // back to the public `apiBase` below when unset (e.g. local non-container dev).
+    // Every address below comes from the environment (`NUXT_*`, which compose fills from
+    // the root `.env`); none is written here.
+    //
+    // Server-only base URL for backend calls made during SSR. The SSR process runs inside
+    // the webapp container, where the API's public address may not be reachable, so
+    // compose points this at the backend over its own network (`NUXT_API_BASE_SERVER`).
+    // Falls back to the public `apiBase` below when unset (e.g. local non-container dev).
     apiBaseServer: '',
     public: {
-      // Overridden via `NUXT_PUBLIC_API_BASE` (see .env.example / compose.yaml).
-      apiBase: 'http://localhost:3000',
+      // `NUXT_PUBLIC_API_BASE`: the API's public address.
+      apiBase: '',
       // The product name rendered as the wordmark by `AppLogo`. It lives in runtimeConfig
       // rather than in the component so a deployment can override it (`NUXT_PUBLIC_APP_NAME`)
       // without a rebuild.
@@ -61,7 +63,7 @@ export default defineNuxtConfig({
       // are live connections and do not go through the backend. Overridden via
       // `NUXT_PUBLIC_GAME_SERVER_URL`, which compose fills from `PUBLIC_GAME_SERVER_URL`
       // (see .env.example) the same way it fills `NUXT_PUBLIC_API_BASE`.
-      gameServerUrl: 'ws://localhost:2567',
+      gameServerUrl: '',
     },
   },
 
@@ -166,9 +168,5 @@ export default defineNuxtConfig({
         },
       },
     },
-  },
-
-  devServer: {
-    port: 3001,
   },
 });

@@ -20,7 +20,6 @@ COPY . .
 # Invoked through `sh`, so it does not depend on the generated copy keeping an exec bit.
 COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 ENTRYPOINT ["sh", "/usr/local/bin/dev-entrypoint.sh"]
-EXPOSE 3000 9229
 CMD ["sh", "-lc", "npm run migration:run -w apps/backend && npm run start:dev -w apps/backend"]
 
 # --- build: compile the backend to apps/backend/dist ---
@@ -51,7 +50,6 @@ COPY --from=build /app/libs/core/package.json ./libs/core/package.json
 COPY --from=build /app/libs/core/dist ./libs/core/dist
 COPY --from=build /app/apps/backend/dist ./apps/backend/dist
 WORKDIR /app/apps/backend
-EXPOSE 3000
 # The same path `package.json`'s `start:prod` names, repeated rather than delegated: `node`
 # as PID 1 receives `SIGTERM` from `docker stop` directly, where `npm run start:prod` would
 # sit between them and not forward it. This is one of FIVE places the `dist/apps/backend/src`

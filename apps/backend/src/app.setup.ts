@@ -74,7 +74,7 @@ export function configureApp(app: INestApplication): void {
   // the cookie is set and then never sent back, and renewal fails for every
   // caller that is not same-origin — silently, with a 401 that looks like an
   // expired session.
-  const corsOrigin = config.get<string>('CORS_ORIGIN', 'http://localhost:3001');
+  const corsOrigin = config.getOrThrow<string>('CORS_ORIGIN');
   app.enableCors({ origin: corsOrigin, credentials: true });
 
   // The API document is served wherever `NODE_ENV` is not exactly `production` —

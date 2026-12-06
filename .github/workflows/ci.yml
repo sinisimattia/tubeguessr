@@ -60,8 +60,15 @@ jobs:
       YOUTUBE_API_KEY: ci-only-placeholder  # sanitize:allow — only sent to YouTube on an import, which this smoke test never makes
       APP_DB_ROLE: ci_app
       APP_DB_PASSWORD: ci-only-app-placeholder  # sanitize:allow — the restricted role's password in the same disposable database
+      POSTGRES_PORT: '5432'
+      BACKEND_PORT: '3000'
+      WEBAPP_PORT: '3001'
+      GAME_SERVER_PORT: '2567'
       PUBLIC_WEBAPP_URL: http://localhost:3001
       PUBLIC_API_URL: http://localhost:3000
+      PUBLIC_GAME_SERVER_URL: ws://localhost:2567
+      MFA_ISSUER: tubeguessr
+      MAIL_OUTBOX_DIR: /app/.mail-outbox
     steps:
       - uses: actions/checkout@v7
       - name: Build production images
@@ -72,8 +79,8 @@ jobs:
         run: docker compose -f compose.prod.yaml up -d --wait
       - name: Smoke-test the running stack
         run: |
-          curl -fsS http://localhost:3000/health
-          curl -fsS -o /dev/null http://localhost:3001/
+          curl -fsS "$PUBLIC_API_URL/health"
+          curl -fsS -o /dev/null "$PUBLIC_WEBAPP_URL/"
       - name: Dump logs on failure
         if: failure()
         run: docker compose -f compose.prod.yaml logs --no-color

@@ -23,11 +23,17 @@ cp .env.example .env
 npm run dev:up
 ```
 
-| Service     | Address                                                                 |
+`.env` is required: the compose files name no address, port or credential of their own, and
+stop with the missing variable's name. With `.env.example`'s values:
+
+| Service     | Address (variable)                                                      |
 | ----------- | ----------------------------------------------------------------------- |
-| Webapp      | [http://localhost:3001](http://localhost:3001)                          |
-| Backend API | [http://localhost:3000](http://localhost:3000): liveness at `/health`, readiness at `/health/ready`, OpenAPI at `/api/docs` |
-| Game server | `ws://localhost:2567` (health at `http://localhost:2567/health`)        |
+| Webapp      | [http://localhost:3001](http://localhost:3001) (`PUBLIC_WEBAPP_URL`)    |
+| Backend API | [http://localhost:3000](http://localhost:3000) (`PUBLIC_API_URL`): liveness at `/health`, readiness at `/health/ready`, OpenAPI at `/api/docs` |
+| Game server | `ws://localhost:2567` (`PUBLIC_GAME_SERVER_URL`), health at `/health`   |
+
+A port that is busy on your machine is changed in `.env` (`WEBAPP_PORT` and the matching
+public address, say), never in a compose file.
 
 **No YouTube API key? No problem.** Without `YOUTUBE_API_KEY` the backend serves a small
 fixture catalogue. Paste `https://www.youtube.com/playlist?list=PLfixture0001` on the
@@ -96,8 +102,8 @@ npx nx e2e e2e                    # add `-- --headed` to watch
 ```
 
 The suite plays real games against the dev stack: two players through a private room, a
-reload mid-round, and a streamer hosting viewers. `E2E_BASE_URL` points it at a webapp that
-isn't on port 3001.
+reload mid-round, and a streamer hosting viewers. It reads the webapp's address from
+`PUBLIC_WEBAPP_URL` in the root `.env`; `E2E_BASE_URL` points it at another webapp.
 
 ## Making a change
 

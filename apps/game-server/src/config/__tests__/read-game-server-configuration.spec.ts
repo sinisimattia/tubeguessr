@@ -1,10 +1,10 @@
 import { readGameServerConfiguration } from '../readGameServerConfiguration';
 
 describe('readGameServerConfiguration', () => {
-  const BACKEND = { BACKEND_INTERNAL_URL: 'http://backend:3000' };
+  const BACKEND = { BACKEND_INTERNAL_URL: 'http://backend:3000', PORT: '2567' };
 
-  it('reads the backend URL, dropping trailing slashes, and defaults the rest', () => {
-    expect(readGameServerConfiguration({ BACKEND_INTERNAL_URL: 'http://backend:3000/' })).toEqual({
+  it('reads the port and the backend URL, dropping trailing slashes, and defaults the rest', () => {
+    expect(readGameServerConfiguration({ BACKEND_INTERNAL_URL: 'http://backend:3000/', PORT: '2567' })).toEqual({
       port: 2567,
       backendInternalUrl: 'http://backend:3000',
       roomCreation: { limit: 20, windowMs: 60 * 60 * 1000, trustProxy: false },
@@ -42,6 +42,12 @@ describe('readGameServerConfiguration', () => {
     expect(
       readGameServerConfiguration({ BACKEND_INTERNAL_URL: 'http://backend:3000', PORT: '4000' }).port,
     ).toBe(4000);
+  });
+
+  it('requires PORT, with no port of its own to fall back to', () => {
+    expect(() => readGameServerConfiguration({ BACKEND_INTERNAL_URL: 'http://backend:3000' })).toThrow('PORT');
+    expect(() => readGameServerConfiguration({ BACKEND_INTERNAL_URL: 'http://backend:3000', PORT: ' ' }))
+      .toThrow('PORT is required');
   });
 
   it('requires the backend URL', () => {

@@ -18,7 +18,7 @@ npm run dev:logs       # follow logs
 npm run dev:migrate    # run TypeORM migrations against the running backend
 ```
 
-The API is served at **http://localhost:3000** (liveness at `GET /health`, readiness at `GET /health/ready`). The
+The API is served at `PUBLIC_API_URL` from the root `.env` (liveness at `GET /health`, readiness at `GET /health/ready`). The
 OpenAPI document is served at `/api/docs` (JSON at `/api/docs-json`, YAML at `/api/docs-yaml`) wherever `NODE_ENV` is not
 exactly `production` — **which includes unset, `staging` and any typo**. Schemas are inferred from TypeScript types by the
 `@nestjs/swagger` compiler plugin for DTOs in files named `*.dto.ts` or `*.entity.ts`; a DTO declared anywhere else is

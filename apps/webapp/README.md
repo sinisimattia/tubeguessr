@@ -20,8 +20,8 @@ npm run dev:up         # starts the webapp (+ backend + Postgres)
 npm run dev:logs       # follow logs
 ```
 
-The app is served at **http://localhost:3001**, and calls the API at
-`http://localhost:3000` (configurable via `NUXT_PUBLIC_API_BASE`; see `.env.example`).
+The app is served at `PUBLIC_WEBAPP_URL` and calls the API at `PUBLIC_API_URL`, both from
+the root `.env` (see `.env.example`); the config names no address of its own.
 
 ## Working on it
 

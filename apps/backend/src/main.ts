@@ -20,7 +20,7 @@ async function bootstrap() {
 
   configureApp(app);
 
-  const port = app.get(ConfigService).get<number>('PORT', 3000);
+  const port = app.get(ConfigService).getOrThrow<number>('PORT');
   await app.listen(port);
 }
 

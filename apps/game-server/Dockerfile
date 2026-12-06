@@ -20,7 +20,6 @@ COPY . .
 # Invoked through `sh`, so it does not depend on the generated copy keeping an exec bit.
 COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 ENTRYPOINT ["sh", "/usr/local/bin/dev-entrypoint.sh"]
-EXPOSE 2567
 # `start:dev` maps `@tubeguessr/core/*` to core's SOURCE (tsconfig-paths), so unlike the
 # backend's compiled output this needs no `libs/core/dist` to exist first.
 CMD ["npm", "run", "start:dev", "-w", "apps/game-server"]
@@ -51,7 +50,6 @@ COPY --from=build /app/libs/core/package.json ./libs/core/package.json
 COPY --from=build /app/libs/core/dist ./libs/core/dist
 COPY --from=build /app/apps/game-server/dist ./apps/game-server/dist
 WORKDIR /app/apps/game-server
-EXPOSE 2567
 # `node` as PID 1 receives `SIGTERM` from `docker stop` directly, where `npm start` would
 # sit between them and not forward it. The path is the one `package.json`'s `start` names.
 CMD ["node", "dist/apps/game-server/src/main"]

@@ -9,7 +9,7 @@ import type { Locator, Page } from '@playwright/test';
  * and both play both rounds.
  *
  * **What it runs against.** The docker dev stack, with the backend's fixture YouTube
- * adapter (no API key): webapp on http://localhost:3001, game server on ws://localhost:2567.
+ * adapter (no API key), at the addresses in the root `.env`.
  * The fixture playlist has 7 playable videos across 3 channels. Thumbnails are real
  * `i.ytimg.com` images, so the browser needs internet access.
  *

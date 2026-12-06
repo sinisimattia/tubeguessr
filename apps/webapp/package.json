@@ -16,7 +16,7 @@
     "layers": "node ./scripts/check-atomic-layers.mjs",
     "lint:fix": "eslint . --fix",
     "typecheck": "nuxt typecheck",
-    "storybook": "storybook dev -p 6006",
+    "storybook": "storybook dev",
     "build-storybook": "storybook build",
     "start:prod": "node .output/server/index.mjs"
   },
