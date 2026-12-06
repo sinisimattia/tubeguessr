@@ -27,7 +27,7 @@ documented without the constraints (`minimum`, `maximum`, `default`) the plugin 
 anonymously: any environment you deploy to that is not `NODE_ENV=production` publishes the full API map to anyone who can
 reach it. The shipped production artifacts (`compose.prod.yaml`, the `Dockerfile`) set it. The API expects a Postgres
 reachable via `DATABASE_URL`; in the dev stack that's wired for you. See the root
-[README](../../README.md) for the full environment and `.env.example` for configuration.
+[contributing guide](../../CONTRIBUTING.md) for the full environment and `.env.example` for configuration.
 
 ## Working on it
 

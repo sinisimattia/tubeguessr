@@ -1,61 +1,110 @@
-# tubeguessr
+<div align="center">
 
-GeoGuessr for YouTube: guess the video from its thumbnail.
+# 🎬 tubeguessr
 
-## Prerequisites
+### You've seen a million thumbnails. Can you name the video?
 
-- [Docker](https://www.docker.com/) with Compose v2 (`docker compose`)
-- Node.js 22 (optional — only needed on the host for editor tooling; `npm run dev:up` installs
-  every dependency inside the containers from the committed `package-lock.json`, so a host
-  install is never required just to bring the stack up)
+**GeoGuessr, but for YouTube.** One thumbnail. No title, no channel, no clues.
+Just you, your friends, and that flash of *"wait… I KNOW this one!"*
 
-## Quick start
+[How it plays](#-how-a-round-plays) · [Game modes](#-make-it-your-game) · [Streamer mode](#-streamer-mode-play-with-your-whole-chat) · [Roadmap](#-whats-next) · [Contributing](CONTRIBUTING.md)
 
-```bash
-cp .env.example .env
-npm run dev:up
+</div>
+
+---
+
+## 🔥 How a round plays
+
+```
+ ┌──────────────────────────────────────────┐
+ │  Round 3 of 10                ⏱ 0:24     │
+ │  ┌────────────────────────────────────┐  │
+ │  │                                    │  │
+ │  │        [ the thumbnail ]           │  │
+ │  │                                    │  │
+ │  └────────────────────────────────────┘  │
+ │  ▶ Thumbnail from YouTube                │
+ │                                          │
+ │  🔎 [ why is the sky▌                ]   │
+ │     Why is the sky blue? · ChannelA      │
+ │     Sky colours explained · ChannelB     │
+ │                           [ LOCK IN ]    │
+ └──────────────────────────────────────────┘
 ```
 
-Running `npm install` on the host first is optional (useful for editor tooling like
-in-IDE typechecking), not required — the containers install from `package-lock.json` on
-their own via `npm ci`.
+1. **👀 A thumbnail drops.** Everyone in the room sees the same one at the same moment.
+   The clock only starts once it has loaded for every player, so a slow connection never
+   costs you.
+2. **🔎 Search the playlist.** Type what you think it is. Results show titles and channels,
+   never thumbnails. That would be cheating.
+3. **🔒 Lock it in.** No take-backs.
+4. **🎉 The reveal.** The answer, everyone's guess, everyone's points, and the video itself,
+   ready to play.
 
-- Backend API: [http://localhost:3000](http://localhost:3000) (liveness at `/health`, readiness at `/health/ready`, OpenAPI document at `/api/docs`)
-- Webapp: [http://localhost:3001](http://localhost:3001)
+## 🏆 Scoring
 
-Tear the stack down with `npm run dev:down`, or wipe its volumes too with `npm run dev:reset`.
+| You guessed…                   | Points          |
+| ------------------------------ | --------------- |
+| ❌ The wrong channel           | 0               |
+| 🟡 The right channel, wrong video | **1,000**    |
+| ✅ The exact video             | **5,000**       |
+| ⚡ …and you were *fast*        | **+ up to 500** |
 
-The dev containers mount this checkout and write build output into it (`dist/`, `.nuxt/`).
-They do that as whoever owns the checkout, not as root, so on Linux everything they leave
-behind is yours to delete — `docker/dev-entrypoint.sh` says how. Start the stack with
-`npm run dev:up` rather than a bare `docker compose up`: it first runs
-`docker/prepare-mounts.mjs`, without which Docker itself creates an empty, root-owned
-`node_modules` here that a later host `npm ci` cannot write to.
+The speed bonus melts away the longer you take. A perfect, instant round is worth
+**5,500**. Ties share the podium.
 
-## Packages
+## 🎮 Make it your game
 
-| Path           | What it is                                                              | Guidance                                               |
-| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------------ |
-| `apps/backend` | NestJS REST API + TypeORM (PostgreSQL)                                  | `apps/backend/CLAUDE.md` → `apps/backend/STANDARDS.md` |
-| `apps/webapp`  | Nuxt 4 / Vue 3 frontend                                                 | `apps/webapp/CLAUDE.md` → `apps/webapp/STANDARDS.md`   |
-| `libs/core`    | Framework-agnostic domain: entities, `I*Service` contracts, conformance suites | `libs/core/CLAUDE.md` → `libs/core/STANDARDS.md` |
+Paste **any public YouTube playlist** (your favourite creator, a music mix, your own
+channel) and tune the room:
 
-## Common tasks
+- 🎯 **Guess the video**, or the easier **guess the channel**
+- 🔁 **1 to 20 rounds**, **10 to 120 seconds** each
+- 👁️ **Live picks**: once you've locked in, watch everyone else's guesses land in real time
+- ⏳ **First-lock-in countdown**: the moment someone locks in, everyone else's clock drops to 15 seconds
+- ⚡ **Speed bonus** on or off
 
-Run via NX, either per project or across everything that changed:
+Then share the link. **No accounts, no sign-up, no downloads.** Pick a nickname and play.
+Up to **20 players** per room, and when the game's over, **Play again** keeps everyone
+together for another round with fresh videos.
 
-```bash
-npx nx <target> <project>       # e.g. npx nx test apps/backend
-npx nx run-many -t <target>     # e.g. npx nx run-many -t lint
-npm run affected                # lint, test, build, typecheck — only what changed
-```
+## 📺 Streamer mode: play with your whole chat
 
-## Documentation
+Built for creators who want their audience in the game:
 
-- `docs/adrs/` — architecture decision records
-- `docs/rfcs/` — feature proposals
-- `docs/architecture/` — system boundaries
-- `docs/standards/` — the authoritative, shared cross-package rules
+- 🎙️ **You host, they play.** Run the game on stream while **up to 300 viewers** guess on
+  their phones.
+- 🙈 **Stream-safe.** Your screen never shows anyone's pick before the reveal.
+- 📊 **Crowd picks.** Viewers who've locked in see what chat is guessing, as live percentages.
+- 🥇 **Top-10 leaderboard**, plus every viewer's own rank, no matter how far down.
+- ⏭️ **Skip** a round, 🚫 **remove** a troll (and keep them out).
 
-See `CLAUDE.md` for how the packages and docs fit together, and `forge.json` for this
-project's Forge provenance.
+## 🛡️ Fair play, by design
+
+- The server never sends the title or the channel before the reveal: there's nothing in
+  the page to peek at.
+- Thumbnails are drawn on a canvas, so "copy image address" gives nothing away.
+- Every player gets the same thumbnail, and the timer waits for everyone.
+- tubeguessr plays by YouTube's rules: official thumbnails only, always credited, served
+  straight from YouTube, and the video plays in YouTube's own player.
+
+## 🚀 What's next
+
+- [x] **Private rooms**: friends, links, every setting, both modes
+- [x] **Streamer mode**: 300 viewers, stream-safe, skip and remove
+- [ ] **Official playlists and presets**: curated packs, ready to play
+- [ ] **Accounts and community playlists**: save, publish and favourite playlists
+- [ ] **Ranked 1v1 duels**: matchmaking, a ladder, and bragging rights
+
+## 🤝 Contributing
+
+Want to run it locally, poke at the code, or add something? Everything technical (setup,
+architecture, tests, conventions) lives in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 Mattia Sinisi
+
+<sub>tubeguessr is a fun, non-commercial fan project. It is not affiliated with, endorsed
+by, or sponsored by YouTube, Google or GeoGuessr. tubeguessr uses YouTube API Services; see
+the [YouTube Terms of Service](https://www.youtube.com/t/terms).</sub>
