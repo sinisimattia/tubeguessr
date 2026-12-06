@@ -49,6 +49,9 @@ COPY --from=prod-deps /app/apps/backend/package.json ./apps/backend/package.json
 COPY --from=build /app/libs/core/package.json ./libs/core/package.json
 COPY --from=build /app/libs/core/dist ./libs/core/dist
 COPY --from=build /app/apps/backend/dist ./apps/backend/dist
+# Migrate-then-start for hosts with no separate migration step (render.yaml); the image's
+# own CMD below stays the API alone, which is what compose.prod.yaml runs.
+COPY apps/backend/scripts/migrate-and-start.sh ./apps/backend/scripts/migrate-and-start.sh
 WORKDIR /app/apps/backend
 # The same path `package.json`'s `start:prod` names, repeated rather than delegated: `node`
 # as PID 1 receives `SIGTERM` from `docker stop` directly, where `npm run start:prod` would

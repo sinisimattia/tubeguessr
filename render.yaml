@@ -1,0 +1,114 @@
+# Render Blueprint: the playable prototype on Render's free plan, deployed from `main`.
+# Walkthrough, limits and first-deploy checks: docs/guides/deploy-on-render.md.
+#
+# Free web services cannot RECEIVE private-network traffic, so the services reach each other
+# at their public https:// addresses. Those addresses are entered in the dashboard when the
+# Blueprint is created (`sync: false`): this file names none. Render sets PORT (10000) and
+# each server listens on it.
+
+databases:
+  - name: tubeguessr-db
+    plan: free
+    region: frankfurt
+    databaseName: tubeguessr
+    user: tubeguessr
+
+services:
+  - type: web
+    name: tubeguessr-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./apps/backend/Dockerfile
+    # Rebuild only when this app, core, or the dependencies change.
+    buildFilter:
+      paths:
+        - apps/backend/**
+        - libs/core/**
+        - package.json
+        - package-lock.json
+    dockerContext: .
+    # Free services have no pre-deploy step, so migrations run at start, then the API.
+    dockerCommand: sh scripts/migrate-and-start.sh
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The owner's connection, for the migrations only; the script hides it from the API.
+      - key: MIGRATION_DATABASE_URL
+        fromDatabase:
+          name: tubeguessr-db
+          property: connectionString
+      - key: APP_DB_ROLE
+        value: tubeguessr_app
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MFA_ISSUER
+        value: tubeguessr
+      - key: MAIL_OUTBOX_DIR
+        value: /tmp/mail-outbox
+      # Render's load balancer appends the visitor's address to X-Forwarded-For.
+      - key: TRUST_PROXY
+        value: '1'
+      - key: PUBLIC_WEBAPP_URL
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+
+  - type: web
+    name: tubeguessr-game
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./apps/game-server/Dockerfile
+    # Rebuild only when this app, core, or the dependencies change.
+    buildFilter:
+      paths:
+        - apps/game-server/**
+        - libs/core/**
+        - package.json
+        - package-lock.json
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The API's public address: a free service cannot be reached privately.
+      - key: BACKEND_INTERNAL_URL
+        sync: false
+      - key: TRUST_PROXY
+        value: '1'
+
+  - type: web
+    name: tubeguessr-web
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./apps/webapp/Dockerfile
+    # Rebuild only when this app, core, or the dependencies change.
+    buildFilter:
+      paths:
+        - apps/webapp/**
+        - libs/core/**
+        - package.json
+        - package-lock.json
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Server-side rendering uses this one too (NUXT_API_BASE_SERVER is left unset).
+      - key: NUXT_PUBLIC_API_BASE
+        sync: false
+      - key: NUXT_PUBLIC_GAME_SERVER_URL
+        sync: false
